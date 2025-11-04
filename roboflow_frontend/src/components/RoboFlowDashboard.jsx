@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import CameraTile from "./CameraTile";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell
@@ -185,7 +186,7 @@ export default function RoboFlowDashboard() {
               <SectionTitle>AGV 01</SectionTitle>
               <span className="rounded-md bg-emerald-600/80 px-2 py-1 text-xs font-semibold">정상</span>
             </div>
-            <Placeholder label="AGV 01 카메라 피드" />
+            <CameraTile title="AGV 01" src="/api/cam/agv1" height={220} />
           </div>
 
           {/* AGV 02 */}
@@ -194,7 +195,7 @@ export default function RoboFlowDashboard() {
               <SectionTitle>AGV 02</SectionTitle>
               <span className="rounded-md bg-amber-600/80 px-2 py-1 text-xs font-semibold">대기</span>
             </div>
-            <Placeholder label="AGV 02 카메라 피드" />
+            <CameraTile title="AGV 02" src="/api/cam/agv2" height={220} />
           </div>
 
           {/* Inventory */}
@@ -267,6 +268,15 @@ export default function RoboFlowDashboard() {
               </div>
             </div>
           </div>
+          
+          {/* Conveyor */}
+            <div className="col-span-12 rounded-2xl border border-slate-800 bg-slate-850/40 p-5 md:col-span-4">
+              <div className="mb-2 flex items-center justify-between">
+                <SectionTitle>Conveyor</SectionTitle>
+                <span className="rounded-md bg-emerald-600/80 px-2 py-1 text-xs font-semibold">정상</span>
+              </div>
+              <CameraTile title="Conveyor" src="/api/cam/conveyor" height={220} />
+            </div>
 
           {/* Event Log */}
           <div className="col-span-12 rounded-2xl border border-slate-800 bg-slate-850/40 p-5">
