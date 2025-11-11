@@ -3,3 +3,8 @@ roboflow_frontend/node_modules/
 roboflow_frontend/dist/
 roboflow_frontend/build/
 .env
+roboflow_backend/
+roboflow_backend/build/
+roboflow_backend/out/
+logs/
+.env
