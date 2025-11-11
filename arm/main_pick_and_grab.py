@@ -1,27 +1,55 @@
-# main_pick_and_grab.py
-import cv2, time
+# ===========================================================
+#  main_pick_and_grab.py
+#  Picamera2 + YOLOv8 객체 탐지 + Adeept 로봇팔 자동 집기
+#  (LIFT 1회만 / 바로 검증 / 한 번 집으면 프로그램 종료)
+# ===========================================================
+
+import cv2, time, sys
 from camera_vision import Vision
 from arm_controller import ArmController
 from utils_vision import pick_center_target, bbox_center, classify_lr
 from servo_config import *
+
+# -----------------------------------------------------------
+# ✅ 느린 카메라 대응: 들어올린 후 '원샷' 검증
+# -----------------------------------------------------------
+def verify_presence_oneshot(vision, shots=5, gap=0.25, min_detects=2, min_box_h=80):
+    detects = 0
+    for _ in range(shots):
+        f = vision.get_frame()
+        boxes = vision.detect(f)
+        big_count = 0
+        for b in boxes:
+            x1, y1, x2, y2, cls, conf = b
+            h = y2 - y1
+            if h >= min_box_h:
+                big_count += 1
+        if big_count > 0:
+            detects += 1
+        time.sleep(gap)
+
+    if detects >= min_detects:
+        print(f"[DEBUG] 검증결과: 화면에 큰 박스 {detects}회 감지 → 실패")
+        return True   # 보인다 → 실패
+    else:
+        print(f"[DEBUG] 검증결과: 큰 박스 거의 없음({detects}회) → 성공")
+        return False  # 안보인다 → 성공
+
 
 def main():
     vision = Vision(MODEL_PATH, IMGSZ, CONF, FRAME_SIZE)
     arm = ArmController()
 
     W, H = FRAME_SIZE
-    state = "SEARCH"  # SEARCH -> LOCK -> STEER -> LOWER -> VERIFY -> (RETRY|LIFT->DONE)
+    state = "SEARCH"
     seen_stable = 0
-    pos_stable  = 0
-    attempt     = 0
+    pos_stable = 0
+    attempt = 0
     last_seen_time = time.time()
     current_pos_label = "CENTER"
+    result_text = ""
 
-    # VERIFY(존재/부재) 카운터
-    miss_cnt = 0  # 연속 '부재' 프레임 수
-    see_cnt  = 0  # 연속 '존재' 프레임 수
-
-    print("[INFO] 시작: ESC로 종료")
+    print("[INFO] 시스템 시작: ESC 로 종료")
 
     try:
         while True:
@@ -32,13 +60,15 @@ def main():
 
             if target:
                 last_seen_time = now
-                x1,y1,x2,y2,cls,conf = target
-                cx,cy = bbox_center(target)
-                pos_label = classify_lr(cx, W, CENTER_BAND_RATIO)
-                current_pos_label = pos_label
+                x1, y1, x2, y2, cls, conf = target
+                cx, cy = bbox_center(target)
+                current_pos_label = classify_lr(cx, W, CENTER_BAND_RATIO)
 
-            # ---- 상태머신 ----
+            # ---------------------------------------------------
+            # 상태머신
+            # ---------------------------------------------------
             if state == "SEARCH":
+                result_text = ""
                 if target:
                     seen_stable += 1
                     if seen_stable >= DETECT_STABLE_FRAMES:
@@ -49,85 +79,98 @@ def main():
 
             elif state == "LOCK":
                 if not target:
-                    state = "SEARCH"; seen_stable = 0; continue
+                    state = "SEARCH"
+                    seen_stable = 0
+                    continue
                 pos_stable += 1
                 if pos_stable >= POS_STABLE_FRAMES:
                     state = "STEER"
 
             elif state == "STEER":
-                arm.steer(current_pos_label)  # L/C/R 에 맞춰 B 각도 설정
+                arm.steer(current_pos_label)
                 attempt = 0
                 state = "LOWER"
 
             elif state == "LOWER":
-                # 내려가기(각도는 항상 동일), 닫기까지 수행
                 arm.grab_once(drop=DROP_C, grip_close=GRIP_CLOSE)
-                # 검증 준비
+                state = "LIFT"
+
+            elif state == "LIFT":
+                last_seen_time = time.time()
+                arm.lift(lift=UP_C)
+                print("[DEBUG] LIFT 완료 → 검증 단계로 이동")
+
+                # ✅ 버퍼 정리 (카메라 지연 방지)
+                for _ in range(5):
+                    f = vision.get_frame()
+                    vision.detect(f)
+                    time.sleep(0.25)
+
+                # LIFT 끝나면 즉시 검증으로 이동
                 state = "VERIFY"
-                miss_cnt = 0
-                see_cnt  = 0
 
             elif state == "VERIFY":
-                # 존재/부재 방식: 연속 miss → 성공, 연속 see → 실패
-                boxes2 = vision.detect(frame)
-                if boxes2:      # 뭔가 보이면 실패 카운트 +
-                    see_cnt += 1
-                    miss_cnt = 0
-                else:           # 아무것도 안 보이면 성공 카운트 +
-                    miss_cnt += 1
-                    see_cnt = 0
+                is_seen = verify_presence_oneshot(
+                    vision,
+                    shots=5,
+                    gap=0.25,
+                    min_detects=2,
+                    min_box_h=80
+                )
 
-                if miss_cnt >= VERIFY_MISS_FRAMES:
-                    # 성공: 들어올리기
-                    arm.lift(lift=UP_C)
-                    state = "DONE"
-                    miss_cnt = 0; see_cnt = 0
+                if not is_seen:
+                    print("[RESULT] ✅ 성공적으로 집음!")
+                    result_text = "✅ 성공!"
+                    print("[INFO] 프로그램 종료 (한 번만 집기 모드)")
+                    vision.stop()
+                    cv2.destroyAllWindows()
+                    sys.exit(0)
 
-                elif see_cnt >= VERIFY_SEE_FRAMES:
-                    # 실패: 재시도 또는 완전 복구
+                else:
+                    print("[RESULT] ❌ 실패, 복구 중...")
+                    result_text = "❌ 실패, 재시도"
                     attempt += 1
                     if attempt > MAX_RETRIES:
                         arm.recover_full()
-                        state = "SEARCH"; seen_stable = 0; pos_stable = 0
+                        state = "SEARCH"
+                        seen_stable = 0
+                        pos_stable = 0
                     else:
                         arm.recover_soft()
-                        state = "LOCK"; pos_stable = 0
-                    miss_cnt = 0; see_cnt = 0
+                        state = "LOCK"
+                        pos_stable = 0
 
-            elif state == "DONE":
-                # 여기서 place() 로직을 붙일 수 있음
-                state = "SEARCH"; seen_stable = 0; pos_stable = 0
-
-            # ---- 시야 상실 타임아웃 처리 (집기 중) ----
+            # ---------------------------------------------------
+            # 시야 상실 타임아웃 (LIFT 제외)
+            # ---------------------------------------------------
             if state in ("LOWER", "VERIFY") and (time.time() - last_seen_time) > LOSE_SIGHT_TIMEOUT:
-                # 대상 잃어버림 → 소프트 복구 후 다시 LOCK
                 arm.recover_soft()
-                state = "LOCK"; pos_stable = 0
-                miss_cnt = 0; see_cnt = 0
+                state = "LOCK"
+                pos_stable = 0
 
-            # ---- 디스플레이 ----
+            # ---------------------------------------------------
+            # 디스플레이
+            # ---------------------------------------------------
             if target:
-                cv2.rectangle(frame, (x1,y1), (x2,y2), (0,255,0), 2)
-                cv2.circle(frame, (cx,cy), 4, (0,255,0), -1)
-                cv2.putText(frame, f"POS:{current_pos_label}  STATE:{state}  ATT:{attempt}",
-                            (10,30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255,255,255), 2)
-            else:
-                cv2.putText(frame, f"STATE:{state}  ATT:{attempt}",
-                            (10,30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255,255,255), 2)
+                cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                cv2.circle(frame, (cx, cy), 4, (0, 255, 0), -1)
 
-            # L/C/R 경계선 시각화
-            left_edge  = int(W * CENTER_BAND_RATIO[0])
-            right_edge = int(W * CENTER_BAND_RATIO[1])
-            cv2.line(frame, (left_edge, 0),  (left_edge, H),  (255,255,255), 1)
-            cv2.line(frame, (right_edge, 0), (right_edge, H), (255,255,255), 1)
+            cv2.putText(frame, f"STATE:{state} ATT:{attempt}",
+                        (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
 
-            cv2.imshow("inductor pick (presence/absence verify)", frame)
+            if result_text:
+                cv2.putText(frame, result_text, (10, 70),
+                            cv2.FONT_HERSHEY_SIMPLEX, 1.0,
+                            (0, 255, 0) if "성공" in result_text else (0, 0, 255), 3)
+
+            cv2.imshow("Inductor Pick (single run)", frame)
             if cv2.waitKey(1) & 0xFF == 27:
                 break
 
     finally:
         vision.stop()
         cv2.destroyAllWindows()
+
 
 if __name__ == "__main__":
     main()

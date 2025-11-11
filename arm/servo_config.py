@@ -45,7 +45,8 @@ POS_STABLE_FRAMES    = 2   # L/C/R 존에 연속 N프레임 자리잡으면 진�
 CENTER_BAND_RATIO = (0.35, 0.65)
 
 # 실패 판정/재시도 (존재/부재 방식)
-VERIFY_MISS_FRAMES = 2   # 연속 N프레임 '안 보이면' 성공 (2~3 추천)
-VERIFY_SEE_FRAMES  = 2   # 연속 N프레임 '보이면' 실패
-MAX_RETRIES        = 2   # 총 시도: 1+2회
-LOSE_SIGHT_TIMEOUT = 0.8 # 집기 중 대상 상실 타임아웃(초)
+WAIT_AFTER_LIFT_SEC = 2.0      # 1.5~2.5 권장
+VERIFY_MISS_FRAMES  = 4        # (원샷 검증에선 사용 안 해도 있어도 됨)
+VERIFY_SEE_FRAMES   = 3        # (동일)
+MAX_RETRIES         = 2
+LOSE_SIGHT_TIMEOUT  = 1.0
