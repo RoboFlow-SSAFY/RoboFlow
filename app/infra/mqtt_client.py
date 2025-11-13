@@ -18,7 +18,10 @@ class MqttClient:
         self.username = username
         self.password = password
         self.client: mqtt.Client | None = None
-
+    def publish_text(self, topic: str, text: str, qos: int = 1):
+        if self.client and text:
+            # 문자열 그대로(UTF-8) 전송
+            self.client.publish(topic, text, qos=qos)
     def connect(self):
         if not self.url:
             return
