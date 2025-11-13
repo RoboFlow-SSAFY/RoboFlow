@@ -1,5 +1,6 @@
 package com.ssafy.roboflow.camera;
 
+import lombok.extern.slf4j.Slf4j;
 import com.ssafy.roboflow.config.CameraProperties;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -9,8 +10,9 @@ import org.springframework.web.bind.annotation.*;
 import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URI;
-import java.net.URL;
+import java.util.logging.Logger;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/cam")
 @RequiredArgsConstructor
@@ -22,7 +24,8 @@ public class CameraController {
     public void proxy(@PathVariable String name, HttpServletResponse resp) throws IOException {
         String target = props.urlOf(name);
         if (target == null) {
-            resp.sendError(HttpStatus.NOT_FOUND.value(), "Unknown camera: " + name);
+            // 카메라가 없을 경우 404 응답
+            resp.sendError(HttpStatus.NOT_FOUND.value(), "Camera not found: " + name);
             return;
         }
 
@@ -33,8 +36,8 @@ public class CameraController {
 
         URI uri = URI.create(target);
         HttpURLConnection con = (HttpURLConnection) uri.toURL().openConnection();
-        con.setConnectTimeout(5000);
-        con.setReadTimeout(0);
+        con.setConnectTimeout(5000);  // 연결 시간 초과 설정
+        con.setReadTimeout(0);  // 무한 대기 (데이터 스트리밍)
         con.setRequestProperty("Connection", "Keep-Alive");
 
         try (InputStream in = con.getInputStream();
@@ -45,15 +48,18 @@ public class CameraController {
                 out.write(buf, 0, n);
                 out.flush();
             }
-        } catch (IOException ignore) {
+        } catch (IOException e) {
+            log.error("Error while streaming camera feed: " + e.getMessage());
+            resp.sendError(HttpStatus.INTERNAL_SERVER_ERROR.value(), "Error streaming camera feed.");
         } finally {
             con.disconnect();
         }
     }
 
-    // 선택: 상태 확인용
     @GetMapping("/{name}/health")
     public String health(@PathVariable String name) {
-        return props.urlOf(name) != null ? "OK" : "UNKNOWN";
+        String cameraUrl = props.urlOf(name);
+        // 카메라 URL이 없는 경우 "카메라 없음" 메시지 반환
+        return cameraUrl != null ? "OK" : "Camera not found: " + name;
     }
 }

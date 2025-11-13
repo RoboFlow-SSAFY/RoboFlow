@@ -1,16 +1,15 @@
 package com.ssafy.roboflow.kpi;
 
-import lombok.AllArgsConstructor;
-import lombok.Getter;
+import lombok.*;
 
 import java.time.LocalDate;
 
-@Getter @AllArgsConstructor
+@Getter @Setter @NoArgsConstructor
+@AllArgsConstructor @Builder
 public class KpiDto {
-    private java.time.LocalDateTime bucket_time;
-    private Integer total_inductor_count;
-    private Integer low_inductor_count;
-    private Integer high_inductor_count;
-    private Integer low_defective_inductor_count;
-    private Integer high_defective_inductor_count;
+    private int a0; // 정상(코일 적게 감김 라인)
+    private int a1; // 비정상(코일 적게 감김 라인)
+    private int b0; // 정상(코일 많이 감김 라인)
+    private int b1; // 비정상(코일 많이 감김 라인)
+    private Long ts;
 }

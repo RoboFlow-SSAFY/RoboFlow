@@ -50,6 +50,6 @@ jwt:
   secret: your-very-secret-key-1234567890123456
 
 cameras:
-  agv1: http://192.168.0.51:5000/monitor #agv1 카메라
-  agv2: http://192.168.0.52:5000/monitor #agv2 카메라
-  conveyor: http://192.168.0.53:5000/monitor #conveyor 카메라
+  agv1: http://192.168.30.70:7000/offer
+  # agv2: http://192.168.0.52:5000/monitor
+  # conveyor: http://192.168.0.53:5000/monitor

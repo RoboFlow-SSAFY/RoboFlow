@@ -1,57 +1,75 @@
+// com/ssafy/roboflow/kpi/KpiService.java
 package com.ssafy.roboflow.kpi;
 
-import com.ssafy.roboflow.kpi.InductorStateRepository;
-import com.ssafy.roboflow.kpi.KpiBarsResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.*;
 import java.util.*;
-import java.util.stream.Collectors;
+import java.util.concurrent.ConcurrentLinkedDeque;
 
 @Service
 @RequiredArgsConstructor
 public class KpiService {
 
-    private final InductorStateRepository repo;
-    private static final int BUCKET_MINUTES = 30;
-    private static final int FIXED_N = 5;
-    private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
+    // 버킷 크기(분) & 개수
+    private static final int BUCKET_MINUTES = 1;  // 필요시 5, 10 등으로 변경
+    private static final int MAX_BUCKETS = 5;     // 최근 5개 막대
 
-    /** 최근 30분 단위 5개 고정 */
-    public KpiBarsResponse last5Bars() {
-        LocalDateTime now = LocalDateTime.now(ZONE);
-        LocalDateTime endBucket = truncateTo30m(now); // 13:17 -> 13:00
-        LocalDateTime startBucket = endBucket.minusMinutes((long) BUCKET_MINUTES * (FIXED_N - 1));
+    private final Deque<KpiBucket> buckets = new ConcurrentLinkedDeque<>();
 
-        var rows = repo.findByBucketTimeBetweenOrderByBucketTimeAsc(startBucket, endBucket);
-
-        Map<LocalDateTime, InductorStateEntity> map = rows.stream()
-                .collect(Collectors.toMap(InductorStateEntity::getBucketTime, x -> x, (a,b)->a));
-
-        List<KpiDto> bars = new ArrayList<>(FIXED_N);
-        LocalDateTime t = startBucket;
-        for (int i = 0; i < FIXED_N; i++, t = t.plusMinutes(BUCKET_MINUTES)) {
-            InductorStateEntity r = map.get(t);
-            if (r == null) {
-                bars.add(new KpiDto(t, 0, 0, 0, 0, 0));
-            } else {
-                bars.add(new KpiDto(
-                        r.getBucketTime(),
-                        r.getTotalInductorCount(),
-                        r.getLowInductorCount(),
-                        r.getHighInductorCount(),
-                        r.getLowDefectiveInductorCount(),
-                        r.getHighDefectiveInductorCount()
-                ));
-            }
-        }
-        return new KpiBarsResponse("30m", FIXED_N, bars);
+    private Instant floorToBucket(Instant ts) {
+        ZonedDateTime z = ts.atZone(ZoneId.systemDefault());
+        int minute = z.getMinute() / BUCKET_MINUTES * BUCKET_MINUTES;
+        ZonedDateTime floored = z.withSecond(0).withNano(0).withMinute(minute);
+        return floored.toInstant();
     }
 
-    private static LocalDateTime truncateTo30m(LocalDateTime dt) {
-        int m = dt.getMinute();
-        int bucketMinute = (m < 30) ? 0 : 30;
-        return dt.withMinute(bucketMinute).withSecond(0).withNano(0);
+    public synchronized void applyEvent(String code, Instant ts) {
+        Instant key = floorToBucket(ts);
+        KpiBucket bucket = buckets.stream()
+                .filter(b -> b.getBucketStart().equals(key))
+                .findFirst()
+                .orElseGet(() -> {
+                    KpiBucket nb = new KpiBucket(key);
+                    buckets.addLast(nb);
+                    // 오래된 것 제거
+                    while (buckets.size() > MAX_BUCKETS) buckets.pollFirst();
+                    return nb;
+                });
+        bucket.inc(code);
+    }
+
+    public synchronized List<Map<String, Object>> getBars() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (KpiBucket b : buckets) {
+            int a0 = b.getA0(), a1 = b.getA1(), b0 = b.getB0(), b1 = b.getB1();
+            int total = a0 + a1 + b0 + b1;
+            int def = a1 + b1;
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("bucketTime", b.getBucketStart().toString());
+            // 그래프 계산에 사용할 필드(프론트에서 그대로 씀)
+            row.put("a0", a0); row.put("a1", a1);
+            row.put("b0", b0); row.put("b1", b1);
+            row.put("totalInductorCount", total);
+            row.put("lowDefectiveInductorCount", b1);   // B 라인 불량
+            row.put("highDefectiveInductorCount", a1);  // A 라인 불량
+            row.put("highInductorCount", a0 + a1);      // A 라인 전체
+            row.put("lowInductorCount",  b0 + b1);      // B 라인 전체
+            out.add(row);
+        }
+        return out;
+    }
+
+    public synchronized KpiDto snapshotTotal() {
+        int a0=0,a1=0,b0=0,b1=0;
+        for (KpiBucket b : buckets) {
+            a0 += b.getA0(); a1 += b.getA1();
+            b0 += b.getB0(); b1 += b.getB1();
+        }
+        return KpiDto.builder()
+                .a0(a0).a1(a1).b0(b0).b1(b1)
+                .ts(Instant.now().toEpochMilli())
+                .build();
     }
 }
