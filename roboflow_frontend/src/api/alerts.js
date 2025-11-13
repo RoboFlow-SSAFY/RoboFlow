@@ -1,4 +1,5 @@
 // src/api/alerts.js
+import { getJson } from './client';
 
 // ---- 초기 알림 히스토리 불러오기 ----
 export async function fetchAlerts() {
