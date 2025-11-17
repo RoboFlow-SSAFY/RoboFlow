@@ -3,47 +3,62 @@ import React from "react";
 
 export default function GaugeDonut({
   value = 0,
+  min = 0,
+  max = 100,
   unit = "",
   label = "",
-  color = "#9fb1ff",
-  size = 180,           // ⬅ 기본 크기(픽셀)
-  thickness = 12,
-  className = "",
+  size = 200,              // 게이지 외경
+  stroke = 14,             // 두께
+  color = "#9fb1ff",       // 진행색
+  track = "#263241",       // 트랙색
+  valueClassName = "text-3xl md:text-4xl font-bold text-white",
+  labelClassName = "mt-2 text-sm md:text-base text-slate-300",
 }) {
-  const cx = size / 2;
-  const cy = size / 2;
-  const r = cx - thickness - 4;            // 안쪽 여백 조금
-  const C = 2 * Math.PI * r;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const pct = clamp((value - min) / (max - min || 1), 0, 1);
 
-  const v = Number.isFinite(+value) ? +value : 0;
-  const pct = Math.max(0, Math.min(100, v)); // 0~100 가정
-  const dash = (pct / 100) * C;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const dash = c * pct;
 
   return (
-    <div className={`flex flex-col items-center ${className}`}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        {/* 배경 원 */}
-        <circle cx={cx} cy={cy} r={r} fill="none" stroke="#1f2937" strokeWidth={thickness} />
-        {/* 진행 원 */}
-        <circle
-          cx={cx} cy={cy} r={r} fill="none"
-          stroke={color} strokeWidth={thickness}
-          strokeDasharray={`${dash} ${C - dash}`} strokeLinecap="round"
-          transform={`rotate(-90 ${cx} ${cy})`}
-        />
-        {/* 상단 포인트 */}
-        <circle cx={cx} cy={cy - r} r={4} fill={color} />
-        {/* 값 */}
-        <text
-          x="50%" y="52%" textAnchor="middle" dominantBaseline="middle"
-          className="fill-slate-100 font-bold"
-          style={{ fontSize: size * 0.17 }}
-        >
-          {Math.round(v)}
-          <tspan className="font-medium" style={{ fontSize: size * 0.11 }}>{unit}</tspan>
-        </text>
-      </svg>
-      <div className="mt-2 text-slate-300">{label}</div>
+    <div className="flex flex-col items-center">
+      <div className="relative" style={{ width: size, height: size }}>
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+          {/* 트랙 */}
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            stroke={track}
+            strokeWidth={stroke}
+          />
+          {/* 진행 */}
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            stroke={color}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={`${dash} ${c - dash}`}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          />
+        </svg>
+
+        {/* 중앙 값 */}
+        <div className="absolute inset-0 grid place-items-center pointer-events-none">
+          <div className={valueClassName}>
+            {Math.round(value)}
+            <span className="ml-1 align-middle opacity-80 text-sm">{unit}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* 라벨(온도/습도) */}
+      <div className={labelClassName}>{label}</div>
     </div>
   );
 }
