@@ -1,13 +1,10 @@
 // src/main/java/com/ssafy/roboflow/eventlog/EventlogService.java
-package com.ssafy.roboflow.eventlog.service;
+package com.ssafy.roboflow.eventlog;
 
-import com.ssafy.roboflow.eventlog.dto.EventLogItemDto;
-import com.ssafy.roboflow.eventlog.dto.PageResponse;
-import com.ssafy.roboflow.eventlog.entity.EventlogEntity;
-import com.ssafy.roboflow.eventlog.repository.EventlogRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
@@ -18,7 +15,9 @@ import java.util.List;
 public class EventlogService {
 
     private final EventlogRepository repository;
+    private final SimpMessagingTemplate messagingTemplate;
 
+    // 1) 기존처럼 페이지 조회 (초기 페이지 로딩용)
     public PageResponse<EventLogItemDto> search(
             OffsetDateTime from,
             OffsetDateTime to,
@@ -62,5 +61,31 @@ public class EventlogService {
                 result.getTotalElements(),
                 result.getTotalPages()
         );
+    }
+
+    // 2) 라즈베리파이 / MQTT 쪽에서 들어오는 이벤트를 저장 + 웹으로 push
+    public void append(EventLogInputDto input) {
+        OffsetDateTime now = OffsetDateTime.now();
+
+        EventlogEntity entity = EventlogEntity.builder()
+                .createdAt(now)
+                .eventContent(input.getEvent_content())
+                .eventLocation(input.getEvent_location())
+                .productName(input.getProduct_name())
+                .moduleName(input.getModule_name())
+                .build();
+
+        repository.save(entity);
+
+        EventLogItemDto dto = new EventLogItemDto(
+                entity.getCreatedAt(),
+                entity.getEventContent(),
+                entity.getEventLocation(),
+                entity.getProductName(),
+                entity.getModuleName()
+        );
+
+        // 구독 경로: /topic/eventlog
+        messagingTemplate.convertAndSend("/topic/eventlog", dto);
     }
 }

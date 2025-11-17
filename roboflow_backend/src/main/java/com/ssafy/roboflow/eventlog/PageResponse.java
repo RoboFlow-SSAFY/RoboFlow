@@ -1,7 +1,9 @@
-package com.ssafy.roboflow.eventlog.dto;
+// src/main/java/com/ssafy/roboflow/eventlog/PageResponse.java
+package com.ssafy.roboflow.eventlog;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+
 import java.util.List;
 
 @Getter

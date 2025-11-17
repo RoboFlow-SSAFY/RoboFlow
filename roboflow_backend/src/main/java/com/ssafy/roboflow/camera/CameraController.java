@@ -1,65 +1,51 @@
+// CamSignalController.java
 package com.ssafy.roboflow.camera;
 
 import lombok.extern.slf4j.Slf4j;
-import com.ssafy.roboflow.config.CameraProperties;
-import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestTemplate;
 
-import java.io.*;
-import java.net.HttpURLConnection;
-import java.net.URI;
-import java.util.logging.Logger;
-
-@Slf4j
 @RestController
 @RequestMapping("/api/cam")
-@RequiredArgsConstructor
+@CrossOrigin(origins = "http://localhost:3000")
+@Slf4j
 public class CameraController {
 
-    private final CameraProperties props;
+    private final RestTemplate restTemplate;
 
-    @GetMapping(value = "/{name}", produces = "multipart/x-mixed-replace; boundary=frame")
-    public void proxy(@PathVariable String name, HttpServletResponse resp) throws IOException {
-        String target = props.urlOf(name);
-        if (target == null) {
-            // 카메라가 없을 경우 404 응답
-            resp.sendError(HttpStatus.NOT_FOUND.value(), "Camera not found: " + name);
-            return;
-        }
+    @Value("${cameras.agv1}")
+    private String agv1OfferUrl;
 
-        resp.setStatus(HttpStatus.OK.value());
-        resp.setContentType("multipart/x-mixed-replace; boundary=frame");
-        resp.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-        resp.setHeader("Pragma", "no-cache");
-
-        URI uri = URI.create(target);
-        HttpURLConnection con = (HttpURLConnection) uri.toURL().openConnection();
-        con.setConnectTimeout(5000);  // 연결 시간 초과 설정
-        con.setReadTimeout(0);  // 무한 대기 (데이터 스트리밍)
-        con.setRequestProperty("Connection", "Keep-Alive");
-
-        try (InputStream in = con.getInputStream();
-             OutputStream out = resp.getOutputStream()) {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) != -1) {
-                out.write(buf, 0, n);
-                out.flush();
-            }
-        } catch (IOException e) {
-            log.error("Error while streaming camera feed: " + e.getMessage());
-            resp.sendError(HttpStatus.INTERNAL_SERVER_ERROR.value(), "Error streaming camera feed.");
-        } finally {
-            con.disconnect();
-        }
+    public CameraController(RestTemplateBuilder builder) {
+        this.restTemplate = builder.build();
     }
 
-    @GetMapping("/{name}/health")
-    public String health(@PathVariable String name) {
-        String cameraUrl = props.urlOf(name);
-        // 카메라 URL이 없는 경우 "카메라 없음" 메시지 반환
-        return cameraUrl != null ? "OK" : "Camera not found: " + name;
+    @PostMapping("/agv1/offer")
+    public ResponseEntity<String> proxyOffer(@RequestBody String body) {
+        try {
+            log.info("AGV1 offer 전달 시작: url={}, body={}", agv1OfferUrl, body);
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            HttpEntity<String> entity = new HttpEntity<>(body, headers);
+
+            ResponseEntity<String> piResponse =
+                    restTemplate.postForEntity(agv1OfferUrl, entity, String.class);
+
+            log.info("Pi 응답 status={}, body={}", piResponse.getStatusCode(), piResponse.getBody());
+
+            return ResponseEntity
+                    .status(piResponse.getStatusCode())
+                    .body(piResponse.getBody());
+
+        } catch (Exception e) {
+            log.error("Pi offer 호출 실패: url=" + agv1OfferUrl, e);
+            return ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Pi call error: " + e.getClass().getSimpleName() + " - " + e.getMessage());
+        }
     }
 }

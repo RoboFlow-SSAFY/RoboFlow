@@ -1,19 +1,23 @@
-package com.ssafy.roboflow.eventlog.entity;
+// src/main/java/com/ssafy/roboflow/eventlog/EventlogEntity.java
+package com.ssafy.roboflow.eventlog;
 
 import jakarta.persistence.*;
 import lombok.*;
+
 import java.time.OffsetDateTime;
 
 @Entity
 @Table(name = "event_logs")
-@Getter @NoArgsConstructor @AllArgsConstructor @Builder
+@Getter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class EventlogEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // MySQL TIMESTAMP ↔ Java OffsetDateTime 매핑
     @Column(name = "created_at", nullable = false,
             columnDefinition = "TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
     private OffsetDateTime createdAt;
