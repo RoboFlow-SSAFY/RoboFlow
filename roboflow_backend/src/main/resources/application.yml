@@ -12,20 +12,30 @@ spring:
       restart:
         enabled: true
 
+  datasource:
+    driver-class-name: org.h2.Driver
+    # 메모리 H2 (서버 재시작하면 데이터 리셋)
+    url: jdbc:h2:mem:roboflow_db;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password:
+
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: update   # 처음엔 create 또는 update 중 선택
     show-sql: true
     properties:
       hibernate:
         format_sql: true
-    database-platform: org.hibernate.dialect.MySQL8Dialect
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
 
 server:
   port: 8080
   ssl:
     enabled: false
-
 
 logging:
   level:
@@ -44,6 +54,12 @@ jwt:
   secret: your-very-secret-key-1234567890123456
 
 cameras:
-  agv1: http://192.168.30.70:7000/offer
-  # agv2: http://192.168.0.52:5000/monitor
-  # conveyor: http://192.168.0.53:5000/monitor
+  agv1: http://192.168.30.90:8084/offer
+
+mqtt:
+  broker-url: tcp://192.168.0.10:1883
+  client-id: roboflow-backend
+  topic:
+    eventlog: roboflow/eventlog
+    kpi: roboflow/kpi
+    environment: roboflow/env
