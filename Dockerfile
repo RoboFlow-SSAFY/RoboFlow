@@ -13,6 +13,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # 앱 코드 + 모델 체크포인트 복사
 COPY app.py .
+COPY inductor_4cls_best.pt .
 
 # 코드에서 env를 쓸 거면 이렇게
 ENV CKPT_PATH=inductor_4cls_best.pt
