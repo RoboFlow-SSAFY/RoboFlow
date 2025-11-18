@@ -1,6 +1,6 @@
   const BASE =
-    (process.env.REACT_APP_API_BASE || 'http://localhost:8080').replace(/\/+$/, '');
-
+  //  (process.env.REACT_APP_API_BASE || 'http://localhost:8080').replace(/\/+$/, '');
+    (process.env.REACT_APP_API_BASE || 'http://k13e103.p.ssafy.io').replace(/\/+$/, '');
   const getJson = async (path, params = {}) => {
     const url = new URL(`${BASE}${path}`);
     Object.entries(params).forEach(([k, v]) => {
