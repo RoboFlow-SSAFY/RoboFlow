@@ -55,11 +55,14 @@ jwt:
 
 cameras:
   agv1: http://192.168.30.90:8084/offer
+  agv2: http://192.168.30.90:8085/offer
+  conveyor: http://192.168.30.90:8086/offer
 
 mqtt:
-  broker-url: tcp://192.168.0.10:1883
-  client-id: roboflow-backend
+  enabled: true
+  broker-url: tcp://k13e103.p.ssafy.io:1883   # 브로커 주소
+  client-id: roboflow-env-listener           # 아무 문자열 ok (클라이언트 id)
+  username: admin                            # 네가 준 값
+  password: ssafy                            # 네가 준 값
   topic:
-    eventlog: roboflow/eventlog
-    kpi: roboflow/kpi
-    environment: roboflow/env
+    environment: arduino/th/data             # 아두이노가 퍼블리시 하는 토픽

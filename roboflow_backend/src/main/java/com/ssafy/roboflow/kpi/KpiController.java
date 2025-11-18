@@ -1,10 +1,9 @@
-// com/ssafy/roboflow/kpi/KpiController.java
+// src/main/java/com/ssafy/roboflow/kpi/KpiController.java
 package com.ssafy.roboflow.kpi;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.Instant;
 
@@ -12,28 +11,41 @@ import java.time.Instant;
 @RequestMapping("/api/kpi")
 @RequiredArgsConstructor
 public class KpiController {
+
     private final KpiService service;
-    private final KpiHub hub;
 
-    // AI 서버가 단건 이벤트 푸시: { "code": "A0", "ts": 1731460000000? }
+    /**
+     * AI 서버가 호출하는 엔드포인트
+     *
+     * POST /api/kpi/event
+     * Body 예시: { "code": "A0" }  또는 { "code": "B1", "ts": 1731460000000 }
+     *
+     * 응답: 현재까지 누적된 전체 KPI (KpiDto)
+     */
     @PostMapping("/event")
-    public void pushEvent(@RequestBody KpiEventDto dto) {
+    public ResponseEntity<KpiDto> pushEvent(@RequestBody KpiEventDto dto) {
         String code = dto.getCode();
-        if (code == null) return;
-        Instant ts = dto.getTs() != null ? Instant.ofEpochMilli(dto.getTs()) : Instant.now();
+        if (code == null || code.isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+
+        Instant ts = (dto.getTs() != null)
+                ? Instant.ofEpochMilli(dto.getTs())
+                : Instant.now();
+
         service.applyEvent(code, ts);
-        hub.broadcast(service.snapshotTotal()); // 합계 스냅샷을 실시간 브로드캐스트
+
+        // 현 시점까지의 누적 합계를 같이 돌려줌 (원하면 204로 바꿀 수도 있음)
+        return ResponseEntity.ok(service.snapshotTotal());
     }
 
-    // 초기 막대 그래프 데이터
-    @GetMapping("/bars")
-    public Object bars() {
-        return java.util.Map.of("bars", service.getBars());
-    }
-
-    // SSE 구독 (프론트)
-    @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter stream() {
-        return hub.subscribe();
+    /**
+     * 대시보드에서 KPI 요약 조회할 때 사용
+     *
+     * GET /api/kpi/summary
+     */
+    @GetMapping("/summary")
+    public KpiDto summary() {
+        return service.snapshotTotal();
     }
 }

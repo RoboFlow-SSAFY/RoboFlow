@@ -28,6 +28,12 @@ public class EnvironmentMqttListener {
     // MqttClient 는 스프링 빈이 아니라, 내부에서 직접 생성
     private MqttClient client;
 
+    @Value("${mqtt.username:}")
+    private String username;
+
+    @Value("${mqtt.password:}")
+    private String password;
+
     @Value("${mqtt.enabled:true}")
     private boolean mqttEnabled;
 
@@ -54,6 +60,13 @@ public class EnvironmentMqttListener {
 
             MqttConnectOptions opts = new MqttConnectOptions();
             opts.setCleanSession(true);
+
+            if (username != null && !username.isBlank()) {
+                opts.setUserName(username);
+                if (password != null) {
+                    opts.setPassword(password.toCharArray());
+                }
+            }
 
             log.info("[ENV] MQTT 브로커 접속 시도: {}", brokerUrl);
             client.connect(opts);
