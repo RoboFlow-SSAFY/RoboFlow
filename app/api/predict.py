@@ -9,127 +9,66 @@ from PIL import Image
 
 from ..domain.schemas import PredictOut
 from ..inference.pipeline import InferencePipeline
-from ..inference.model_yolo import YoloDefect
 from ..infra.notifier import Notifier
-from ..settings import settings
-from ..di import get_pipeline, get_yolo, get_notifier
+from ..di import get_pipeline, get_notifier
 
-router = APIRouter(prefix="", tags=["predict"])
-
-
-def _to_ab_code(mt_out: dict) -> str:
-    """멀티태스크 결과를 A0/A1/B0/B1 코드로 변환."""
-    probs = mt_out.get("probs", {})
-    p101 = float(probs.get("101_top", 0.0))
-    p701 = float(probs.get("701_top", 0.0))
-
-    # 타입 코드 선택 (기본: 101 -> A, 701 -> B)
-    type_code = settings.type_code_101 if p101 >= p701 else settings.type_code_701
-
-    final = mt_out.get("final", "")
-    if final == "defect":
-        is_defect = True
-    elif final == "hold":
-        is_defect = settings.hold_is_defect
-    else:
-        is_defect = False
-
-    # 예: A0, A1, B0, B1
-    return f"{type_code}{1 if is_defect else 0}"
+router = APIRouter(prefix="/ai", tags=["predict"])
 
 
-def build_payload(mt_out, yolo_out, latency_all, latency_yolo, image_id: str):
-    code = _to_ab_code(mt_out)
-    return {
-        "image_id": image_id,
-        "timestamp": datetime.datetime.utcnow().isoformat() + "Z",
-        "final": mt_out["final"],
-        "probs": mt_out["probs"],
-        "code": code,  # A0/A1/B0/B1
-        "latency_ms": round(latency_all, 2),
-        "yolo_has_defect": yolo_out["has_defect"],
-        "yolo_num_defects": yolo_out["num_defects"],
-        "yolo_max_conf": float(yolo_out["max_conf"]),
-        "latency_yolo_ms": round(latency_yolo, 2),
-    }
-
-
-@router.post("/predict", response_model=PredictOut)
+@router.post("/predict", response_model=List[PredictOut])
 async def predict(
-    background: BackgroundTasks,
-    file: UploadFile = File(...),
-    pipe: InferencePipeline = Depends(get_pipeline),
-    yolo: YoloDefect = Depends(get_yolo),
-    notifier: Notifier = Depends(get_notifier),
-):
-    b = await file.read()
-    img = Image.open(io.BytesIO(b))
-
-    t0 = time.perf_counter()
-    mt_out = pipe.infer_pil(img)
-    t1 = time.perf_counter()
-    yolo_out = yolo.infer_pil(img)
-    t2 = time.perf_counter()
-
-    latency_all = (t2 - t0) * 1000
-    latency_yolo = (t2 - t1) * 1000
-
-    payload = build_payload(
-        mt_out, yolo_out, latency_all, latency_yolo, file.filename or "image"
-    )
-
-    background.add_task(notifier.notify_spring, payload)
-    background.add_task(notifier.notify_mqtt, payload)
-
-    return PredictOut(
-        final=mt_out["final"],
-        probs=mt_out["probs"],
-        latency_ms=round(latency_all, 2),
-        yolo_has_defect=yolo_out["has_defect"],
-        yolo_num_defects=yolo_out["num_defects"],
-        yolo_max_conf=float(yolo_out["max_conf"]),
-        latency_yolo_ms=round(latency_yolo, 2),
-    )
-
-
-@router.post("/predict_batch", response_model=List[PredictOut])
-async def predict_batch(
-    background: BackgroundTasks,
     files: List[UploadFile] = File(...),
+    background_tasks: BackgroundTasks = None,
     pipe: InferencePipeline = Depends(get_pipeline),
-    yolo: YoloDefect = Depends(get_yolo),
     notifier: Notifier = Depends(get_notifier),
 ):
+    """
+    이미지(여러 장 가능)를 받아서 4클래스 분류 후
+    A0/A1/B0/B1 코드를 Spring + MQTT로 전송.
+    """
     results: List[PredictOut] = []
+    now_ts = datetime.datetime.now().isoformat(timespec="seconds")
 
     for f in files:
-        b = await f.read()
-        img = Image.open(io.BytesIO(b))
+        raw = await f.read()
+        img = Image.open(io.BytesIO(raw)).convert("RGB")
 
-        t0 = time.perf_counter()
-        mt_out = pipe.infer_pil(img)
-        t1 = time.perf_counter()
-        yolo_out = yolo.infer_pil(img)
-        t2 = time.perf_counter()
+        t0 = time.time()
+        mt_out = pipe.predict(img)
+        latency_ms = (time.time() - t0) * 1000.0
 
-        latency_all = (t2 - t0) * 1000
-        latency_yolo = (t2 - t1) * 1000
+        # mt_out["final"] == "A0"/"A1"/"B0"/"B1"
+        code = mt_out["final"]
 
-        payload = build_payload(
-            mt_out, yolo_out, latency_all, latency_yolo, f.filename or "image"
-        )
-        background.add_task(notifier.notify_spring, payload)
-        background.add_task(notifier.notify_mqtt, payload)
+        # Spring / MQTT로 보낼 payload (spring은 내부에서 code만 사용)
+        payload = {
+            "code": code,
+            "pred_class": mt_out.get("pred_class"),
+            "probs": mt_out.get("probs"),
+            "filename": f.filename,
+            "timestamp": now_ts,
+        }
 
+        # 비동기 백그라운드로 Spring + MQTT 전송
+        if background_tasks is not None:
+            background_tasks.add_task(notifier.notify_spring, payload)
+            background_tasks.add_task(notifier.notify_mqtt, payload)
+        else:
+            # 혹시 BackgroundTasks를 쓰지 않는 환경이면 동기 호출
+            await notifier.notify_spring(payload)
+            notifier.notify_mqtt(payload)
+
+        # HTTP 응답용 – 기존 스키마(PredictOut)에 맞춰서 채워주되,
+        # YOLO는 지금 사용하지 않으므로 0/False로 채움
         results.append(
             PredictOut(
-                final=mt_out["final"],
+                final=code,
                 probs=mt_out["probs"],
-                latency_ms=round(latency_all, 2),
-                yolo_has_defect=yolo_out["has_defect"],
-                yolo_num_defects=yolo_out["num_defects"],
-                yolo_max_conf=float(yolo_out["max_conf"]),
-                latency_yolo_ms=round(latency_yolo, 2),
+                latency_ms=round(latency_ms, 2),
+                yolo_has_defect=False,
+                yolo_num_defects=0,
+                yolo_max_conf=0.0,
+                latency_yolo_ms=0.0,
             )
         )
 

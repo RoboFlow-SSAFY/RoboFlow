@@ -12,7 +12,8 @@ from .infra.notifier import Notifier
 from .inference.pipeline import InferencePipeline
 from .inference.model_yolo import YoloDefect
 
-# 모듈 단위 싱글톤
+
+# 모듈 단위 싱글톤 객체들
 _pipeline: Optional[InferencePipeline] = None
 _yolo: Optional[YoloDefect] = None
 _http_client: Optional[HttpClient] = None
@@ -20,48 +21,48 @@ _mqtt_client: Optional[MqttClient] = None
 _notifier: Optional[Notifier] = None
 
 
-def _get_device() -> torch.device:
+def get_device() -> torch.device:
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 def get_pipeline() -> InferencePipeline:
-    """멀티태스크 인덕터 파이프라인 싱글톤."""
+    """4클래스 분류 파이프라인 싱글톤."""
     global _pipeline
     if _pipeline is None:
-        device = _get_device()
+        device = get_device()
         _pipeline = InferencePipeline(settings.ckpt_path, device)
     return _pipeline
 
 
-def get_yolo() -> YoloDefect:
-    """YOLO 결함 감지 모델 싱글톤."""
+def get_yolo() -> Optional[YoloDefect]:
+    """
+    YOLO 결함 탐지 모델 싱글톤.
+    이번 /ai/predict에서는 사용 안 하지만, 기존 코드 호환을 위해 남겨둠.
+    """
     global _yolo
-    if _yolo is None:
+    if _yolo is None and settings.yolo_model_path:
         _yolo = YoloDefect(settings.yolo_model_path, settings.yolo_conf_defect)
     return _yolo
 
 
 def get_http_client() -> Optional[HttpClient]:
-    """Spring 서버용 HTTP 클라이언트 (없으면 None)."""
+    """Spring 알림용 httpx 클라이언트 싱글톤."""
     global _http_client
-    if not settings.spring_notify_url:
-        return None
-    if _http_client is None:
-        _http_client = HttpClient(settings.spring_timeout)
+    if _http_client is None and settings.spring_notify_url:
+        _http_client = HttpClient(timeout=settings.spring_timeout)
     return _http_client
 
 
 def get_mqtt_client() -> Optional[MqttClient]:
-    """Mosquitto(Aduino)용 MQTT 클라이언트 (없으면 None)."""
+    """MQTT 클라이언트 싱글톤."""
     global _mqtt_client
-    if not settings.mqtt_broker_host or not settings.mqtt_topic:
-        return None
-
-    if _mqtt_client is None:
+    if _mqtt_client is None and settings.mqtt_broker_host:
         url = f"tcp://{settings.mqtt_broker_host}:{settings.mqtt_broker_port}"
-        c = MqttClient(url, settings.mqtt_username, settings.mqtt_password)
-        c.connect()  # 내부에서 connect_async + loop_start, 실패해도 None 처리
-        _mqtt_client = c
+        _mqtt_client = MqttClient(
+            url=url,
+            username=settings.mqtt_username,
+            password=settings.mqtt_password,
+        )
     return _mqtt_client
 
 
