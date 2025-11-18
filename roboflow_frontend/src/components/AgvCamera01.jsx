@@ -1,7 +1,8 @@
 // src/components/AgvCamera01.jsx
 import React, { useEffect, useRef } from "react";
 
-const PI_OFFER_URL = "http://localhost:8080/api/cam/agv1/offer";
+const API_BASE = (process.env.REACT_APP_API_BASE || "http://localhost:8080").replace(/\/+$/, "");
+const PI_OFFER_URL = `${API_BASE}/api/cam/agv1/offer`;
 
 function AgvCamera01({ height = 300 }) {
   const videoRef = useRef(null);
@@ -11,7 +12,7 @@ function AgvCamera01({ height = 300 }) {
       iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
     });
 
-    // 여기 추가: 영상만 받는 트랜시버 선언 (recvonly)
+    // 영상만 받는 recvonly 트랜시버
     pc.addTransceiver("video", { direction: "recvonly" });
 
     pc.ontrack = (event) => {
@@ -30,7 +31,6 @@ function AgvCamera01({ height = 300 }) {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
 
-        // (선택) SDP 어떻게 생겼는지 보고 싶으면:
         console.log("AGV01 local SDP:", pc.localDescription.sdp);
 
         const res = await fetch(PI_OFFER_URL, {
@@ -78,10 +78,7 @@ function AgvCamera01({ height = 300 }) {
   }, []);
 
   return (
-    <div
-      className="rounded-xl overflow-hidden bg-black"
-      style={{ height }}
-    >
+    <div className="rounded-xl overflow-hidden bg-black" style={{ height }}>
       <video
         ref={videoRef}
         autoPlay

@@ -1,12 +1,14 @@
 // src/components/RoboFlowDashboard.jsx
-import React, { useEffect, useMemo, useState, useRef } from "react";
-import CameraTile from "./CameraTile";
+import React, { useEffect, useState, useRef } from "react";
 
-import { fetchKpiBars, fetchEventLogs } from "../api";
+import { fetchKpiSummary, fetchEventLogs } from "../api";
 import { fetchEnvironment } from "../api/environment";
 import { fetchSystemStatus } from "../api/system";
 
 import AgvCamera01 from "./AgvCamera01";
+import AgvCamera02 from "./AgvCamera02";
+import ConveyorCamera from "./ConveyorCamera";
+
 import GaugeDonut from "./GaugeDonut";
 import StatusDot from "./StatusDot";
 
@@ -14,8 +16,8 @@ import SockJS from "sockjs-client";
 import { Client } from "@stomp/stompjs";
 
 /** ===== 레이아웃/표시 상수 ===== */
-const CAM_HEIGHT = 300;          // 상단 카메라 3칸 높이
-const PAGE_SIZE = 4;             // Event Log 페이지당 개수
+const CAM_HEIGHT = 300; // 상단 카메라 3칸 높이
+const PAGE_SIZE = 4; // Event Log 페이지당 개수
 
 /** ---- 공용 스타일 ---- */
 const sizeMap = {
@@ -56,12 +58,10 @@ const KpiItem = ({ label, value }) => {
                  rounded-2xl bg-slate-900/80 border border-slate-600/70
                  px-4 pt-4 pb-6 md:px-6 md:pt-5 md:pb-7 shadow-md shadow-black/20"
     >
-      {/* 라벨 (조금 위로 붙이고 크게) */}
       <span className="mt-1 text-base md:text-lg font-semibold tracking-wide text-slate-200">
         {label}
       </span>
 
-      {/* 숫자 크게 + 살짝 튀는 애니메이션 */}
       <span
         className={
           "mt-10 text-5xl md:text-6xl xl:text-7xl font-extrabold tracking-tight text-white " +
@@ -76,8 +76,15 @@ const KpiItem = ({ label, value }) => {
 };
 
 export default function RoboFlowDashboard() {
-  // KPI
-  const [kpi, setKpi] = useState({ bars: [], loading: true, err: null });
+  // KPI (합계 숫자만 관리)
+  const [kpi, setKpi] = useState({
+    total: 0,
+    a: 0, // 1번 제품
+    b: 0, // 2번 제품
+    def: 0, // 불량
+    loading: true,
+    err: null,
+  });
 
   // 환경(온/습도)
   const [env, setEnv] = useState({
@@ -102,13 +109,24 @@ export default function RoboFlowDashboard() {
 
   /** 초기 로딩 + STOMP 연결 */
   useEffect(() => {
-    // 1) KPI 초기 로딩
+    // 1) KPI 초기 로딩 (/api/kpi/summary)
     (async () => {
       try {
-        const k = await fetchKpiBars();
-        setKpi({ bars: k.bars ?? [], loading: false, err: null });
+        const s = await fetchKpiSummary(); // { total, lineA, lineB, defective } 예상
+        setKpi({
+          total: s.total ?? 0,
+          a: s.lineA ?? s.a ?? 0,
+          b: s.lineB ?? s.b ?? 0,
+          def: s.defective ?? s.def ?? 0,
+          loading: false,
+          err: null,
+        });
       } catch (e) {
-        setKpi({ bars: [], loading: false, err: e.message || String(e) });
+        setKpi((prev) => ({
+          ...prev,
+          loading: false,
+          err: e.message || String(e),
+        }));
       }
     })();
 
@@ -145,18 +163,36 @@ export default function RoboFlowDashboard() {
     // 4) Event Log 초기 페이지 로딩 (REST)
     loadLogs(0, PAGE_SIZE);
 
-    // 5) STOMP(WebSocket) 연결: Environment + EventLog 실시간 반영
-    const socketFactory = () => new SockJS("http://localhost:8080/ws"); // 배포 시엔 "/ws"로 바꿔도 됨
+    // 5) STOMP(WebSocket) 연결: KPI + Environment + EventLog 실시간 반영
+    const socketFactory = () => new SockJS("http://localhost:8080/ws"); // 배포 시 "/ws" 로 변경 가능
     const client = new Client({
       webSocketFactory: socketFactory,
       reconnectDelay: 5000,
-      debug: () => {}, // 필요하면 console.log로 바꿔서 디버깅
+      debug: () => {}, // 필요하면 console.log 로 변경
     });
 
     client.onConnect = () => {
       console.log("[STOMP] connected");
 
-      // ✅ 환경값 실시간 업데이트 (/topic/environment)
+      // KPI 실시간 합계 업데이트 (/topic/kpi-summary)
+      client.subscribe("/topic/kpi-summary", (message) => {
+        try {
+          const body = JSON.parse(message.body);
+          setKpi((prev) => ({
+            ...prev,
+            total: body.total ?? prev.total,
+            a: body.lineA ?? body.a ?? prev.a,
+            b: body.lineB ?? body.b ?? prev.b,
+            def: body.defective ?? body.def ?? prev.def,
+            loading: false,
+            err: null,
+          }));
+        } catch (e) {
+          console.error("KPI STOMP 메시지 파싱 실패", e);
+        }
+      });
+
+      // 환경값 실시간 업데이트 (/topic/environment)
       client.subscribe("/topic/environment", (message) => {
         try {
           const body = JSON.parse(message.body);
@@ -174,17 +210,13 @@ export default function RoboFlowDashboard() {
         }
       });
 
-      // ✅ 이벤트 로그 실시간 추가 (/topic/eventlog)
+      // 이벤트 로그 실시간 추가 (/topic/eventlog)
       client.subscribe("/topic/eventlog", (message) => {
         try {
-          const log = JSON.parse(message.body); // EventLogItemDto 구조: created_at, event_content, ...
+          const log = JSON.parse(message.body);
 
           setLogs((prev) => {
             const newContent = [log, ...(prev.content ?? [])];
-
-            // 꼭 필요하면 여기서 newContent 길이 제한 가능
-            // if (newContent.length > 50) newContent.pop();
-
             return {
               ...prev,
               content: newContent,
@@ -229,26 +261,6 @@ export default function RoboFlowDashboard() {
     }
   }
 
-  /** KPI 요약 (총 처리량 / 1번 / 2번 / 불량) */
-  const kpiSummary = useMemo(() => {
-    return (kpi.bars ?? []).reduce(
-      (acc, b) => {
-        const totalDef =
-          (b.lowDefectiveInductorCount || 0) +
-          (b.highDefectiveInductorCount || 0);
-        const totalCnt = b.totalInductorCount || 0;
-
-        acc.total += totalCnt;
-        acc.a += b.highInductorCount || 0;
-        acc.b += b.lowInductorCount || 0;
-        acc.def += totalDef;
-
-        return acc;
-      },
-      { total: 0, a: 0, b: 0, def: 0 }
-    );
-  }, [kpi.bars]);
-
   return (
     <div className="min-h-screen w-full bg-slate-900 px-4 md:px-6 py-6 text-slate-100">
       <div className="mx-auto w-full max-w-[95vw]">
@@ -270,26 +282,22 @@ export default function RoboFlowDashboard() {
             <AgvCamera01 height={CAM_HEIGHT} />
           </Card>
 
-          {/* AGV 02 */}
+          {/* AGV 02 : WebRTC */}
           <Card className="col-span-12 md:col-span-6 xl:col-span-4">
             <div className="mb-3 flex items-center justify-between">
               <SectionTitle>AGV 02</SectionTitle>
-              <Badge warn>대기</Badge>
+              <Badge ok>정상</Badge>
             </div>
-            <CameraTile title="AGV 02" src="/api/cam/agv2" height={CAM_HEIGHT} />
+            <AgvCamera02 height={CAM_HEIGHT} />
           </Card>
 
-          {/* Conveyor */}
+          {/* Conveyor : WebRTC */}
           <Card className="col-span-12 md:col-span-12 xl:col-span-4">
             <div className="mb-3 flex items-center justify-between">
               <SectionTitle>Conveyor</SectionTitle>
               <Badge ok>정상</Badge>
             </div>
-            <CameraTile
-              title="Conveyor"
-              src="/api/cam/conveyor"
-              height={CAM_HEIGHT}
-            />
+            <ConveyorCamera height={CAM_HEIGHT} />
           </Card>
         </div>
 
@@ -313,10 +321,10 @@ export default function RoboFlowDashboard() {
                   className="mt-2 flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4
                             gap-4 items-stretch"
                 >
-                  <KpiItem label="총 처리량" value={kpiSummary.total} />
-                  <KpiItem label="1번 제품" value={kpiSummary.a} />
-                  <KpiItem label="2번 제품" value={kpiSummary.b} />
-                  <KpiItem label="불량" value={kpiSummary.def} />
+                  <KpiItem label="총 처리량" value={kpi.total} />
+                  <KpiItem label="1번 제품" value={kpi.a} />
+                  <KpiItem label="2번 제품" value={kpi.b} />
+                  <KpiItem label="불량" value={kpi.def} />
                 </div>
               )}
             </div>
@@ -367,14 +375,13 @@ export default function RoboFlowDashboard() {
               <div className="p-6 text-rose-300">상태 로드 실패: {sys.err}</div>
             ) : (
               <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-base">
-                <Row label="Vision Model" value={sys.data?.visionModel} />
-                <Row label="Camera" value={sys.data?.camera} />
-                <Row label="IR Sensor #1" value={sys.data?.ir1} />
-                <Row label="Motor #1" value={sys.data?.motor1} />
-                <Row label="IR Sensor #2" value={sys.data?.ir2} />
-                <Row label="Motor #2" value={sys.data?.motor2} />
-                <Row label="IR Sensor #3" value={sys.data?.ir3} />
-                <Row label="Motor #3" value={sys.data?.motor3} />
+                <Row label="Environment" value={sys.data?.environment} />
+                <Row label="Event Log"   value={sys.data?.eventlog} />
+                <Row label="KPI"         value={sys.data?.kpi} />
+
+                <Row label="AGV1 Camera" value={sys.data?.cameraAgv1} />
+                <Row label="AGV2 Camera" value={sys.data?.cameraAgv2} />
+                <Row label="Conveyor Cam" value={sys.data?.cameraConveyor} />
               </div>
             )}
           </Card>
