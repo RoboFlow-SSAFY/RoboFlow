@@ -3,9 +3,11 @@ package com.ssafy.roboflow.kpi;
 
 import lombok.Getter;
 import lombok.Setter;
+import lombok.ToString;
 
 @Getter
 @Setter
+@ToString
 public class KpiEventDto {
 
     // "A0","A1","B0","B1" 중 하나

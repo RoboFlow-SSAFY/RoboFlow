@@ -2,6 +2,7 @@
 package com.ssafy.roboflow.kpi;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -10,6 +11,7 @@ import java.time.Instant;
 @RestController
 @RequestMapping("/api/kpi")
 @RequiredArgsConstructor
+@Slf4j
 public class KpiController {
 
     private final KpiService service;
@@ -23,9 +25,17 @@ public class KpiController {
      * 응답: 현재까지 누적된 전체 KPI (KpiDto)
      */
     @PostMapping("/event")
-    public ResponseEntity<KpiDto> pushEvent(@RequestBody KpiEventDto dto) {
+    public ResponseEntity<Void> pushEvent(@RequestBody KpiEventDto dto) {
+        log.info("[KPI] /api/kpi/event 요청 수신: dto={}", dto);
+
+        if (dto == null) {
+            log.warn("[KPI] 요청 바디가 null 입니다.");
+            return ResponseEntity.badRequest().build();
+        }
+
         String code = dto.getCode();
         if (code == null || code.isBlank()) {
+            log.warn("[KPI] code 값이 비어있습니다. dto={}", dto);
             return ResponseEntity.badRequest().build();
         }
 
@@ -33,10 +43,14 @@ public class KpiController {
                 ? Instant.ofEpochMilli(dto.getTs())
                 : Instant.now();
 
-        service.applyEvent(code, ts);
+        log.info("[KPI] 컨트롤러에서 파라미터 파싱 완료: code={}, ts(ms)={}", code, ts.toEpochMilli());
 
-        // 현 시점까지의 누적 합계를 같이 돌려줌 (원하면 204로 바꿀 수도 있음)
-        return ResponseEntity.ok(service.snapshotTotal());
+        // 실제 서비스 로직 호출 (원하면 잠깐 주석 처리해도 됨)
+        service.applyEvent(code, ts);
+        log.info("[KPI] service.applyEvent 호출 완료");
+
+        // AI 서버는 200 OK 만 받으면 "전송 성공"이라고 보면 됨
+        return ResponseEntity.ok().build();
     }
 
     /**
