@@ -5,6 +5,8 @@
 # ===========================================================
 
 import cv2, time, sys
+sys.path.append("/home/pi/adeept_picarpro/Server")
+from RPIservo import ServoCtrl
 from camera_vision import Vision
 from arm_controller import ArmController
 from utils_vision import pick_center_target, bbox_center, classify_lr
@@ -51,6 +53,10 @@ def main():
 
     print("[INFO] 시스템 시작: ESC 로 종료")
 
+    # ----------- 초기 집게 벌리기 -----------
+    arm.grab_once(drop=DROP_C, grip_close=GRIP_OPEN)  # 집게 벌리기
+    time.sleep(1)  # 잠깐 대기 (집게 벌리고 초기화 완료될 때까지)
+
     try:
         while True:
             frame = vision.get_frame()
@@ -87,7 +93,7 @@ def main():
                     state = "STEER"
 
             elif state == "STEER":
-                arm.steer(current_pos_label)
+                arm.steer("CENTER")
                 attempt = 0
                 state = "LOWER"
 
@@ -149,23 +155,9 @@ def main():
                 pos_stable = 0
 
             # ---------------------------------------------------
-            # 디스플레이
+            # 디스플레이 (이 부분을 삭제한 코드)
             # ---------------------------------------------------
-            if target:
-                cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
-                cv2.circle(frame, (cx, cy), 4, (0, 255, 0), -1)
-
-            cv2.putText(frame, f"STATE:{state} ATT:{attempt}",
-                        (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
-
-            if result_text:
-                cv2.putText(frame, result_text, (10, 70),
-                            cv2.FONT_HERSHEY_SIMPLEX, 1.0,
-                            (0, 255, 0) if "성공" in result_text else (0, 0, 255), 3)
-
-            cv2.imshow("Inductor Pick (single run)", frame)
-            if cv2.waitKey(1) & 0xFF == 27:
-                break
+            # 디스플레이 관련 코드 제거 (cv2.imshow() / cv2.waitKey() 삭제)
 
     finally:
         vision.stop()

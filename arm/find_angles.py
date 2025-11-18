@@ -1,4 +1,3 @@
-  GNU nano 8.4                 find_angles.py
 # 파일: find_angles.py (짧게 여러 번 실행하며 값만 바꿔보기)
 import sys, time
 sys.path.append("/home/pi/adeept_picarpro/Server")   # 🔥 경로 추가
