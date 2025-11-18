@@ -54,29 +54,54 @@ def get_http_client() -> Optional[HttpClient]:
 
 
 def get_mqtt_client() -> Optional[MqttClient]:
-    """MQTT 클라이언트 싱글톤."""
     global _mqtt_client
-    if _mqtt_client is None and settings.mqtt_broker_host:
-        url = f"tcp://{settings.mqtt_broker_host}:{settings.mqtt_broker_port}"
-        _mqtt_client = MqttClient(
-            url=url,
-            username=settings.mqtt_username,
-            password=settings.mqtt_password,
-        )
+
+    if _mqtt_client is not None:
+        return _mqtt_client
+
+    # 1) MQTT URL 만들기
+    # .env 에 MQTT_URL 이 있으면 그대로 사용
+    mqtt_url = getattr(settings, "mqtt_url", "")
+
+    # 없으면 예전 스타일 환경변수로 조합
+    if not mqtt_url:
+        host = getattr(settings, "mqtt_host", "") or getattr(settings, "mqtt_broker_host", "")
+        port = getattr(settings, "mqtt_port", 1883) or getattr(settings, "mqtt_broker_port", 1883)
+        if host:
+            mqtt_url = f"tcp://{host}:{port}"
+
+    if not mqtt_url:
+        # URL 없으면 MQTT 사용 안 함
+        return None
+
+    username = getattr(settings, "mqtt_username", "") or getattr(settings, "mqtt_user", "")
+    password = getattr(settings, "mqtt_password", "")
+
+    client = MqttClient(url=mqtt_url, username=username, password=password)
+    client.connect()  # ← 여기서 실제로 self.client 를 세팅
+    _mqtt_client = client
     return _mqtt_client
 
-
 def get_notifier() -> Notifier:
-    """Spring + MQTT 모두 한 번에 보내는 Notifier 싱글톤."""
     global _notifier
-    if _notifier is None:
-        http = get_http_client()
-        mqtt = get_mqtt_client()
-        _notifier = Notifier(
-            http=http,
-            mqtt=mqtt,
-            spring_url=settings.spring_notify_url,
-            topic=settings.mqtt_topic,
-            qos=settings.mqtt_qos,
-        )
+
+    if _notifier is not None:
+        return _notifier
+
+    http = None
+    if getattr(settings, "spring_notify_url", ""):
+        http = HttpClient(timeout=getattr(settings, "spring_timeout", 5.0))
+
+    mqtt = get_mqtt_client()
+
+    topic = getattr(settings, "mqtt_topic", "") or getattr(settings, "mqtt_topic_result", "")
+    qos = int(getattr(settings, "mqtt_qos", 1))
+
+    _notifier = Notifier(
+        http=http,
+        mqtt=mqtt,
+        spring_url=getattr(settings, "spring_notify_url", ""),
+        topic=topic,
+        qos=qos,
+    )
     return _notifier

@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     thresh_low: float | None = None    # env: THRESH_LOW
 
     # 스프링 서버 알림
-    spring_notify_url: str = ""        # env: SPRING_NOTIFY_URL
+    spring_notify_url: str = "api/kpi/event"        # env: SPRING_NOTIFY_URL
     spring_timeout: float = 5.0        # env: SPRING_TIMEOUT
 
     # MQTT 설정 (실제 코드에서는 env로 채워 넣을 것)
