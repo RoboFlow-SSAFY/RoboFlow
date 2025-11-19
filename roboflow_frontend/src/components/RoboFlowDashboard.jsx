@@ -189,6 +189,11 @@ export default function RoboFlowDashboard() {
     }
   }
 
+const filteredLogs = logs.content.filter(
+  (row) => row.event_content === "불량 인덕터 감지"
+);
+
+
   return (
     <div className="min-h-screen w-full bg-slate-900 px-3 md:px-4 py-2 text-slate-100">
       <div className="mx-auto w-full max-w-6xl">
