@@ -1,9 +1,9 @@
 // src/components/RoboFlowDashboard.jsx
 import React, { useEffect, useState, useRef } from "react";
-
 import { fetchKpiSummary, fetchEventLogs } from "../api";
 import { fetchEnvironment } from "../api/environment";
 import { fetchSystemStatus } from "../api/system";
+import  createWebSocketClient  from "../api/webSocketClient";
 
 import AgvCamera01 from "./AgvCamera01";
 import AgvCamera02 from "./AgvCamera02";
@@ -12,16 +12,10 @@ import ConveyorCamera from "./ConveyorCamera";
 import GaugeDonut from "./GaugeDonut";
 import StatusDot from "./StatusDot";
 
-import SockJS from "sockjs-client";
-import { Client } from "@stomp/stompjs";
 
-/** ===== 레이아웃/표시 상수 ===== */
-// 카메라 높이 조금 더 줄이기
 const CAM_HEIGHT = 170;
-// Event Log는 4줄만 표시
 const PAGE_SIZE = 4;
 
-/** ---- 공용 스타일 ---- */
 const sizeMap = {
   xs: "text-[0.7rem] md:text-xs",
   sm: "text-xs md:text-sm",
@@ -43,7 +37,6 @@ function SectionTitle({ children, size = "xl", className = "" }) {
   );
 }
 
-/** ---- KPI 숫자 카드 ---- */
 const KpiItem = ({ label, value }) => {
   const animated = useAnimatedNumber(value ?? 0, 700);
   const [bump, setBump] = useState(false);
@@ -60,7 +53,6 @@ const KpiItem = ({ label, value }) => {
                  rounded-2xl bg-slate-900/80 border border-slate-600/70
                  px-2 md:px-2.5 py-2 md:py-2.5 shadow-md shadow-black/20"
     >
-      {/* 🔹 라벨/숫자 전체를 가운데 정렬 + 위/아래 padding 동일 */}
       <span className="text-xs md:text-sm font-semibold tracking-wide text-slate-200">
         {label}
       </span>
@@ -79,17 +71,15 @@ const KpiItem = ({ label, value }) => {
 };
 
 export default function RoboFlowDashboard() {
-  // KPI (합계 숫자만 관리)
   const [kpi, setKpi] = useState({
     total: 0,
-    a: 0, // 1번 제품
-    b: 0, // 2번 제품
-    def: 0, // 불량
+    a: 0,
+    b: 0,
+    def: 0,
     loading: true,
     err: null,
   });
 
-  // 환경(온/습도)
   const [env, setEnv] = useState({
     temperatureC: 0,
     humidityPct: 0,
@@ -97,10 +87,8 @@ export default function RoboFlowDashboard() {
     err: null,
   });
 
-  // 시스템 상태
   const [sys, setSys] = useState({ data: null, loading: true, err: null });
 
-  // 이벤트 로그
   const [logs, setLogs] = useState({
     content: [],
     page: 0,
@@ -110,12 +98,11 @@ export default function RoboFlowDashboard() {
     err: null,
   });
 
-  /** 초기 로딩 + STOMP 연결 */
   useEffect(() => {
-    // 1) KPI 초기 로딩 (/api/kpi/summary)
-    (async () => {
+    // 데이터 초기 로딩
+    const loadData = async () => {
       try {
-        const s = await fetchKpiSummary(); // { total, lineA, lineB, defective } 예상
+        const s = await fetchKpiSummary();
         setKpi({
           total: s.total ?? 0,
           a: s.lineA ?? s.a ?? 0,
@@ -125,18 +112,11 @@ export default function RoboFlowDashboard() {
           err: null,
         });
       } catch (e) {
-        setKpi((prev) => ({
-          ...prev,
-          loading: false,
-          err: e.message || String(e),
-        }));
+        setKpi({ ...kpi, loading: false, err: e.message });
       }
-    })();
 
-    // 2) Environment 초기 로딩
-    (async () => {
       try {
-        const e = await fetchEnvironment(); // { temperatureC, humidityPct }
+        const e = await fetchEnvironment();
         setEnv({
           temperatureC: e.temperatureC,
           humidityPct: e.humidityPct,
@@ -144,105 +124,55 @@ export default function RoboFlowDashboard() {
           err: null,
         });
       } catch (err) {
-        setEnv({
-          temperatureC: 0,
-          humidityPct: 0,
-          loading: false,
-          err: err.message || String(err),
-        });
+        setEnv({ ...env, loading: false, err: err.message });
       }
-    })();
 
-    // 3) System Status 초기 로딩
-    (async () => {
       try {
         const s = await fetchSystemStatus();
+        console.log('System Status:', s);
         setSys({ data: s, loading: false, err: null });
       } catch (err) {
-        setSys({ data: null, loading: false, err: err.message || String(err) });
+        setSys({ ...sys, loading: false, err: err.message });
       }
-    })();
 
-    // 4) Event Log 초기 페이지 로딩 (REST)
-    loadLogs(0, PAGE_SIZE);
-
-    // 5) STOMP(WebSocket) 연결: KPI + Environment + EventLog 실시간 반영
-    const socketFactory = () => new SockJS("http://localhost:8080/ws"); // 서버 주소 맞게 조정
-    const client = new Client({
-      webSocketFactory: socketFactory,
-      reconnectDelay: 5000,
-      debug: () => {}, // 필요하면 console.log 로 변경
-    });
-
-    client.onConnect = () => {
-      console.log("[STOMP] connected");
-
-      // KPI 실시간 합계 업데이트 (/topic/kpi-summary)
-      client.subscribe("/topic/kpi-summary", (message) => {
-        try {
-          const body = JSON.parse(message.body);
-          setKpi((prev) => ({
-            ...prev,
-            total: body.total ?? prev.total,
-            a: body.lineA ?? body.a ?? prev.a,
-            b: body.lineB ?? body.b ?? prev.b,
-            def: body.defective ?? body.def ?? prev.def,
-            loading: false,
-            err: null,
-          }));
-        } catch (e) {
-          console.error("KPI STOMP 메시지 파싱 실패", e);
-        }
-      });
-
-      // 환경값 실시간 업데이트 (/topic/environment)
-      client.subscribe("/topic/environment", (message) => {
-        try {
-          const body = JSON.parse(message.body);
-          setEnv((prev) => ({
-            ...prev,
-            temperatureC:
-              body.temperatureC ?? body.temperature ?? prev.temperatureC,
-            humidityPct: body.humidityPct ?? body.humidity ?? prev.humidityPct,
-            loading: false,
-            err: null,
-          }));
-        } catch (e) {
-          console.error("환경 STOMP 메시지 파싱 실패", e);
-        }
-      });
-
-      // 이벤트 로그 실시간 추가 (/topic/eventlog)
-      client.subscribe("/topic/eventlog", (message) => {
-        try {
-          const log = JSON.parse(message.body);
-
-          setLogs((prev) => {
-            const newContent = [log, ...(prev.content ?? [])];
-            return {
-              ...prev,
-              content: newContent,
-            };
-          });
-        } catch (e) {
-          console.error("이벤트로그 STOMP 메시지 파싱 실패", e);
-        }
-      });
+      loadLogs(0, PAGE_SIZE);
     };
 
-    client.onStompError = (frame) => {
-      console.error("[STOMP] broker error", frame.headers["message"]);
-    };
+    loadData();
 
-    client.activate();
+    // WebSocket 연결 및 실시간 데이터 업데이트
+    const webSocket = createWebSocketClient(); // 수정
 
-    // 언마운트 시 연결 해제
+
+    webSocket.onConnect(
+      (body) => {
+        setKpi({
+          total: body.total ?? kpi.total,
+          a: body.lineA ?? kpi.a,
+          b: body.lineB ?? kpi.b,
+          def: body.defective ?? kpi.def,
+          loading: false,
+          err: null,
+        });
+      },
+      (body) => {
+        setEnv({
+          temperatureC: body.temperatureC ?? env.temperatureC,
+          humidityPct: body.humidityPct ?? env.humidityPct,
+          loading: false,
+          err: null,
+        });
+      },
+      (log) => {
+        setLogs((prev) => ({ ...prev, content: [log, ...prev.content] }));
+      }
+    );
+
     return () => {
-      client.deactivate();
+      webSocket.deactivate();
     };
   }, []);
 
-  /** EventLog REST 페이지 로딩 함수 (초기 + 페이지 이동용) */
   async function loadLogs(page = 0, size = PAGE_SIZE) {
     try {
       const r = await fetchEventLogs({ page, size });
@@ -255,24 +185,16 @@ export default function RoboFlowDashboard() {
         err: null,
       });
     } catch (e) {
-      setLogs((prev) => ({
-        ...prev,
-        loading: false,
-        err: e.message || String(e),
-      }));
+      setLogs({ ...logs, loading: false, err: e.message });
     }
   }
 
   return (
     <div className="min-h-screen w-full bg-slate-900 px-3 md:px-4 py-2 text-slate-100">
       <div className="mx-auto w-full max-w-6xl">
-        {/* 헤더 */}
-        <div className="mb-2">
-          {/* 🔹 제목 폰트 한 단계씩 축소 */}
-          <h1 className="text-2xl md:text-3xl xl:text-4xl font-extrabold leading-none tracking-tight">
-            RoboFlow
-          </h1>
-        </div>
+        <h1 className="text-2xl md:text-3xl xl:text-4xl font-extrabold leading-none tracking-tight">
+          RoboFlow
+        </h1>
 
         {/* ---------- 1행: 카메라 3칸 ---------- */}
         <div className="grid grid-cols-12 gap-2.5">
@@ -352,19 +274,16 @@ export default function RoboFlowDashboard() {
               </div>
             ) : (
               <div className="mt-1.5 flex flex-wrap items-center justify-evenly gap-2.5">
-                {/* 온도 */}
                 <GaugeDonut
                   value={env.temperatureC}
                   unit="°"
                   label="온도"
-                  size={100} // 지름 축소
+                  size={100}
                   stroke={9}
                   color="#9fb1ff"
                   valueClassName="text-xl md:text-2xl font-extrabold text-white"
                   labelClassName="mt-1 text-xs md:text-sm text-slate-300"
                 />
-
-                {/* 습도 */}
                 <GaugeDonut
                   value={env.humidityPct}
                   unit="%"
@@ -398,12 +317,10 @@ export default function RoboFlowDashboard() {
                 </div>
               ) : (
                 <div className="flex-1 flex items-center">
-                  {/* 🔹 실제 내용은 여기 */}
                   <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs md:text-sm w-full">
                     <Row label="Environment" value={sys.data?.environment} />
                     <Row label="Event Log" value={sys.data?.eventlog} />
                     <Row label="KPI" value={sys.data?.kpi} />
-
                     <Row label="AGV1 Camera" value={sys.data?.cameraAgv1} />
                     <Row label="AGV2 Camera" value={sys.data?.cameraAgv2} />
                     <Row label="Conveyor Cam" value={sys.data?.cameraConveyor} />
@@ -526,7 +443,7 @@ export default function RoboFlowDashboard() {
   );
 }
 
-/** ---- 보조 컴포넌트 ---- */
+// 보조 컴포넌트
 function Card({ className = "", children }) {
   return (
     <div
@@ -559,7 +476,6 @@ function Row({ label, value }) {
   );
 }
 
-/** ---- 유틸 ---- */
 function formatDateTime(isoLike) {
   try {
     const d = new Date(isoLike);

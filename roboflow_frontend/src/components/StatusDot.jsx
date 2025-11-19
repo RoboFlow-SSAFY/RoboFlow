@@ -1,30 +1,24 @@
 // src/components/StatusDot.jsx
-import React from "react";
+export default function StatusDot({ statusValue }) {
+  // statusValue가 undefined일 때 기본값을 설정하거나, `false`로 처리하도록
+  const s = String(statusValue ?? "true").toUpperCase(); // "false"로 기본값 설정
 
-/**
- * status 문자열/불리언을 받아 점 색상 표시
- * 예) "OK", "ONLINE", "RUNNING", true  -> 초록
- *     "WARN", "DEGRADED"               -> 주황
- *     "ERROR", "OFFLINE", false        -> 빨강
- *     그 외/없음                         -> 회색
- */
-export default function StatusDot({ status }) {
-  const s = String(status ?? "").toUpperCase();
-  let bg = "bg-slate-500";
+  let bg = "bg-slate-500"; // 기본 값은 회색
 
+  // 상태에 따른 색상 계산
   if (
     s === "OK" ||
     s === "ONLINE" ||
     s === "RUNNING" ||
     s === "NORMAL" ||
     s === "TRUE" ||
-    status === true
+    statusValue === true // boolean true 확인
   ) {
-    bg = "bg-emerald-500";
+    bg = "bg-emerald-500"; // 정상 (초록 불)
   } else if (s === "WARN" || s === "DEGRADED") {
-    bg = "bg-amber-500";
-  } else if (s === "ERROR" || s === "OFFLINE" || s === "FALSE" || status === false) {
-    bg = "bg-rose-500";
+    bg = "bg-amber-500"; // 경고 (황색 불)
+  } else if (s === "ERROR" || s === "OFFLINE" || s === "FALSE" || statusValue === false) {
+    bg = "bg-rose-500"; // 오류 또는 비정상 (빨간 불)
   }
 
   return (

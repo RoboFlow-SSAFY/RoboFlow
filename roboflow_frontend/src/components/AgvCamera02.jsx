@@ -1,7 +1,6 @@
 // src/components/AgvCamera02.jsx
 import React, { useEffect, useRef } from "react";
 
-//const API_BASE = (process.env.REACT_APP_API_BASE || "http://localhost:8080").replace(/\/+$/, "");
 const API_BASE = (process.env.REACT_APP_API_BASE || "http://k13e103.p.ssafy.io").replace(/\/+$/, "");
 const PI_OFFER_URL = `${API_BASE}/api/cam/agv2/offer`;
 
