@@ -3,13 +3,14 @@ package com.ssafy.roboflow.eventlog;
 
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.AllArgsConstructor;
+import lombok.Builder;  // @Builder 추가
 
 @Getter
 @NoArgsConstructor
+@AllArgsConstructor
+@Builder  // @Builder 어노테이션 추가
 public class EventLogInputDto {
-
-    // 라즈베리파이에서 보내는 JSON 키:
-    //  { "event_content": "...", "event_location": "...", "product_name": "...", "module_name": "..." }
 
     private String event_content;
     private String event_location;

@@ -25,21 +25,21 @@ public class SystemStatusService {
     public SystemStatusResponse getStatus() {
 
         // 환경 / 이벤트로그 헬스
-        boolean envOk      = environmentState.isHealthy(60);   // 최근 60초
-        boolean eventlogOk = eventlogState.isHealthy(60);      // 최근 60초
+        boolean envOk = environmentState.isHealthy(60);   // 최근 60초
+        boolean eventlogOk = eventlogState.isHealthy(60);  // 최근 60초
 
         // KPI: 최근 60초 안에 코드 이벤트가 하나라도 들어왔으면 true
-        boolean kpiOk      = kpiService.isHealthy(60);
+        boolean kpiOk = kpiService.isHealthy(60);
 
         // 카메라 3대 헬스 (최근 30초 안에 성공한 적 있고, 그 이후 실패가 없으면 true)
-        boolean agv1CamOk  = agv1CameraState.isHealthy(30);
-        boolean agv2CamOk  = agv2CameraState.isHealthy(30);
-        boolean convCamOk  = conveyorCameraState.isHealthy(30);
+        boolean agv1CamOk = agv1CameraState.isHealthy(30);
+        boolean agv2CamOk = agv2CameraState.isHealthy(30);
+        boolean convCamOk = conveyorCameraState.isHealthy(30);
 
         return new SystemStatusResponse(
                 envOk,
                 eventlogOk,
-                kpiOk,
+                kpiOk,        // KPI 상태 추가
                 agv1CamOk,
                 agv2CamOk,
                 convCamOk
