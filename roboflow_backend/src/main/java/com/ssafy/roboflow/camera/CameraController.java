@@ -10,7 +10,6 @@ import org.springframework.web.client.RestTemplate;
 
 @RestController
 @RequestMapping("/api/cam")
-@CrossOrigin(origins = "http://localhost:3000")
 @Slf4j
 public class CameraController {
 

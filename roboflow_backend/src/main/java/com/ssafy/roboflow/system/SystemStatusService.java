@@ -36,6 +36,14 @@ public class SystemStatusService {
         boolean agv2CamOk = agv2CameraState.isHealthy(30);
         boolean convCamOk = conveyorCameraState.isHealthy(30);
 
+        // 로그로 상태 값 확인
+        System.out.println("envOk: " + envOk);
+        System.out.println("eventlogOk: " + eventlogOk);
+        System.out.println("kpiOk: " + kpiOk);
+        System.out.println("agv1CamOk: " + agv1CamOk);
+        System.out.println("agv2CamOk: " + agv2CamOk);
+        System.out.println("convCamOk: " + convCamOk);
+
         return new SystemStatusResponse(
                 envOk,
                 eventlogOk,
