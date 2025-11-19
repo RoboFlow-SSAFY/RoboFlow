@@ -89,7 +89,8 @@ from ..di import get_pipeline, get_notifier
 router = APIRouter(prefix="/ai", tags=["predict"])
 
 # 시연용 더미 코드 순서: A0 -> A1 -> B0 -> B1 -> 반복
-DUMMY_CODES = ["A0", "A1", "B0", "B1"]
+DUMMY_CODES = ["A0", "A1", "B0", "B1", "B1", "A1", "B0", "B1"]
+#a0 a1 b0 b1 b1 a1 b0 b1 
 _code_cycle = cycle(DUMMY_CODES)  # 전역 순환자
 
 
