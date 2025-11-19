@@ -7,7 +7,7 @@ export default function GaugeDonut({
   max = 100,
   unit = "",
   label = "",
-  size = 200,              // 게이지 외경
+  size = 150,              // 게이지 외경
   stroke = 14,             // 두께
   color = "#9fb1ff",       // 진행색
   track = "#263241",       // 트랙색

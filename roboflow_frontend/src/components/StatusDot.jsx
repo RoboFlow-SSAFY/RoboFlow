@@ -1,3 +1,4 @@
+// src/components/StatusDot.jsx
 import React from "react";
 
 /**
@@ -10,9 +11,15 @@ import React from "react";
 export default function StatusDot({ status }) {
   const s = String(status ?? "").toUpperCase();
   let bg = "bg-slate-500";
-  let label = String(status ?? "-");
 
-  if (s === "OK" || s === "ONLINE" || s === "RUNNING" || s === "NORMAL" || s === "TRUE" || status === true) {
+  if (
+    s === "OK" ||
+    s === "ONLINE" ||
+    s === "RUNNING" ||
+    s === "NORMAL" ||
+    s === "TRUE" ||
+    status === true
+  ) {
     bg = "bg-emerald-500";
   } else if (s === "WARN" || s === "DEGRADED") {
     bg = "bg-amber-500";
@@ -21,9 +28,8 @@ export default function StatusDot({ status }) {
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center justify-end">
       <span className={`inline-block h-3 w-3 rounded-full ${bg}`} />
-      <span className="text-slate-300 text-sm">{label}</span>
     </div>
   );
 }

@@ -16,17 +16,19 @@ import SockJS from "sockjs-client";
 import { Client } from "@stomp/stompjs";
 
 /** ===== 레이아웃/표시 상수 ===== */
-const CAM_HEIGHT = 300; // 상단 카메라 3칸 높이
-const PAGE_SIZE = 4; // Event Log 페이지당 개수
+// 카메라 높이 조금 더 줄이기
+const CAM_HEIGHT = 170;
+// Event Log는 4줄만 표시
+const PAGE_SIZE = 4;
 
 /** ---- 공용 스타일 ---- */
 const sizeMap = {
-  xs: "text-xs md:text-sm",
-  sm: "text-sm md:text-base",
-  md: "text-base md:text-lg",
-  lg: "text-lg md:text-xl",
-  xl: "text-xl md:text-2xl",
-  xxl: "text-2xl md:text-3xl",
+  xs: "text-[0.7rem] md:text-xs",
+  sm: "text-xs md:text-sm",
+  md: "text-sm md:text-base",
+  lg: "text-base md:text-lg",
+  xl: "text-lg md:text-xl",
+  xxl: "text-xl md:text-2xl",
 };
 
 function SectionTitle({ children, size = "xl", className = "" }) {
@@ -34,7 +36,7 @@ function SectionTitle({ children, size = "xl", className = "" }) {
     <div
       role="heading"
       aria-level={3}
-      className={`mb-3 font-semibold tracking-wide text-slate-200 ${sizeMap[size]} ${className}`}
+      className={`mb-1.5 md:mb-2.5 font-semibold tracking-wide text-slate-200 ${sizeMap[size]} ${className}`}
     >
       {children}
     </div>
@@ -54,17 +56,18 @@ const KpiItem = ({ label, value }) => {
 
   return (
     <div
-      className="flex h-full flex-col items-center justify-start
+      className="flex flex-col items-center justify-center
                  rounded-2xl bg-slate-900/80 border border-slate-600/70
-                 px-4 pt-4 pb-6 md:px-6 md:pt-5 md:pb-7 shadow-md shadow-black/20"
+                 px-2 md:px-2.5 py-2 md:py-2.5 shadow-md shadow-black/20"
     >
-      <span className="mt-1 text-base md:text-lg font-semibold tracking-wide text-slate-200">
+      {/* 🔹 라벨/숫자 전체를 가운데 정렬 + 위/아래 padding 동일 */}
+      <span className="text-xs md:text-sm font-semibold tracking-wide text-slate-200">
         {label}
       </span>
 
       <span
         className={
-          "mt-10 text-5xl md:text-6xl xl:text-7xl font-extrabold tracking-tight text-white " +
+          "mt-1 md:mt-1.5 text-2xl md:text-3xl xl:text-4xl font-extrabold tracking-tight text-white " +
           "transform transition-transform duration-200 " +
           (bump ? "scale-110" : "scale-100")
         }
@@ -164,7 +167,7 @@ export default function RoboFlowDashboard() {
     loadLogs(0, PAGE_SIZE);
 
     // 5) STOMP(WebSocket) 연결: KPI + Environment + EventLog 실시간 반영
-    const socketFactory = () => new SockJS("http://localhost:8080/ws"); // 배포 시 "/ws" 로 변경 가능
+    const socketFactory = () => new SockJS("http://localhost:8080/ws"); // 서버 주소 맞게 조정
     const client = new Client({
       webSocketFactory: socketFactory,
       reconnectDelay: 5000,
@@ -200,8 +203,7 @@ export default function RoboFlowDashboard() {
             ...prev,
             temperatureC:
               body.temperatureC ?? body.temperature ?? prev.temperatureC,
-            humidityPct:
-              body.humidityPct ?? body.humidity ?? prev.humidityPct,
+            humidityPct: body.humidityPct ?? body.humidity ?? prev.humidityPct,
             loading: false,
             err: null,
           }));
@@ -262,21 +264,24 @@ export default function RoboFlowDashboard() {
   }
 
   return (
-    <div className="min-h-screen w-full bg-slate-900 px-4 md:px-6 py-6 text-slate-100">
-      <div className="mx-auto w-full max-w-[95vw]">
+    <div className="min-h-screen w-full bg-slate-900 px-3 md:px-4 py-2 text-slate-100">
+      <div className="mx-auto w-full max-w-6xl">
         {/* 헤더 */}
-        <div className="mb-6">
-          <h1 className="text-4xl md:text-5xl xl:text-6xl font-extrabold leading-none tracking-tight">
+        <div className="mb-2">
+          {/* 🔹 제목 폰트 한 단계씩 축소 */}
+          <h1 className="text-2xl md:text-3xl xl:text-4xl font-extrabold leading-none tracking-tight">
             RoboFlow
           </h1>
         </div>
 
         {/* ---------- 1행: 카메라 3칸 ---------- */}
-        <div className="grid grid-cols-12 gap-5">
+        <div className="grid grid-cols-12 gap-2.5">
           {/* AGV 01 : WebRTC */}
           <Card className="col-span-12 md:col-span-6 xl:col-span-4">
-            <div className="mb-3 flex items-center justify-between">
-              <SectionTitle>AGV 01</SectionTitle>
+            <div className="mb-1 flex items-center justify-between">
+              <SectionTitle size="lg" className="mb-0">
+                AGV 01
+              </SectionTitle>
               <Badge ok>정상</Badge>
             </div>
             <AgvCamera01 height={CAM_HEIGHT} />
@@ -284,8 +289,10 @@ export default function RoboFlowDashboard() {
 
           {/* AGV 02 : WebRTC */}
           <Card className="col-span-12 md:col-span-6 xl:col-span-4">
-            <div className="mb-3 flex items-center justify-between">
-              <SectionTitle>AGV 02</SectionTitle>
+            <div className="mb-1 flex items-center justify-between">
+              <SectionTitle size="lg" className="mb-0">
+                AGV 02
+              </SectionTitle>
               <Badge ok>정상</Badge>
             </div>
             <AgvCamera02 height={CAM_HEIGHT} />
@@ -293,8 +300,10 @@ export default function RoboFlowDashboard() {
 
           {/* Conveyor : WebRTC */}
           <Card className="col-span-12 md:col-span-12 xl:col-span-4">
-            <div className="mb-3 flex items-center justify-between">
-              <SectionTitle>Conveyor</SectionTitle>
+            <div className="mb-1 flex items-center justify-between">
+              <SectionTitle size="lg" className="mb-0">
+                Conveyor
+              </SectionTitle>
               <Badge ok>정상</Badge>
             </div>
             <ConveyorCamera height={CAM_HEIGHT} />
@@ -302,24 +311,24 @@ export default function RoboFlowDashboard() {
         </div>
 
         {/* ---------- 2행: KPI / Environment / System Status ---------- */}
-        <div className="mt-5 grid grid-cols-12 gap-5">
+        <div className="mt-2.5 grid grid-cols-12 gap-2.5">
           {/* KPI 숫자 카드 4개 */}
           <Card className="col-span-12 xl:col-span-6">
             <div className="flex h-full flex-col">
               <SectionTitle>KPI</SectionTitle>
 
               {kpi.loading ? (
-                <div className="flex-1 flex items-center justify-center p-8 text-slate-300">
+                <div className="flex-1 flex items-center justify-center p-3 text-slate-300 text-xs md:text-sm">
                   불러오는 중…
                 </div>
               ) : kpi.err ? (
-                <div className="flex-1 flex items-center justify-center p-8 text-rose-300">
+                <div className="flex-1 flex items-center justify-center p-3 text-rose-300 text-xs md:text-sm">
                   KPI 로드 실패: {kpi.err}
                 </div>
               ) : (
                 <div
-                  className="mt-2 flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4
-                            gap-4 items-stretch"
+                  className="mt-1 flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4
+                            gap-2.5 items-stretch"
                 >
                   <KpiItem label="총 처리량" value={kpi.total} />
                   <KpiItem label="1번 제품" value={kpi.a} />
@@ -334,80 +343,112 @@ export default function RoboFlowDashboard() {
           <Card className="col-span-12 md:col-span-6 xl:col-span-3">
             <SectionTitle>Environment</SectionTitle>
             {env.loading ? (
-              <div className="p-6 text-slate-300">불러오는 중…</div>
+              <div className="p-3 text-slate-300 text-xs md:text-sm">
+                불러오는 중…
+              </div>
             ) : env.err ? (
-              <div className="p-6 text-rose-300">환경값 로드 실패: {env.err}</div>
+              <div className="p-3 text-rose-300 text-xs md:text-sm">
+                환경값 로드 실패: {env.err}
+              </div>
             ) : (
-              <div className="mt-6 flex flex-wrap items-center justify-evenly gap-6 sm:gap-8">
+              <div className="mt-1.5 flex flex-wrap items-center justify-evenly gap-2.5">
                 {/* 온도 */}
-                <div className="w-[clamp(140px,22vw,220px)] max-w-full aspect-square">
-                  <GaugeDonut
-                    value={env.temperatureC}
-                    unit="°"
-                    label="온도"
-                    color="#9fb1ff"
-                    valueClassName="text-4xl md:text-5xl font-extrabold text-white"
-                    labelClassName="mt-2 text-base md:text-lg text-slate-300"
-                  />
-                </div>
+                <GaugeDonut
+                  value={env.temperatureC}
+                  unit="°"
+                  label="온도"
+                  size={100} // 지름 축소
+                  stroke={9}
+                  color="#9fb1ff"
+                  valueClassName="text-xl md:text-2xl font-extrabold text-white"
+                  labelClassName="mt-1 text-xs md:text-sm text-slate-300"
+                />
 
                 {/* 습도 */}
-                <div className="w-[clamp(140px,22vw,220px)] max-w-full aspect-square">
-                  <GaugeDonut
-                    value={env.humidityPct}
-                    unit="%"
-                    label="습도"
-                    color="#9fb1ff"
-                    valueClassName="text-4xl md:text-5xl font-extrabold text-white"
-                    labelClassName="mt-2 text-base md:text-lg text-slate-300"
-                  />
-                </div>
+                <GaugeDonut
+                  value={env.humidityPct}
+                  unit="%"
+                  label="습도"
+                  size={100}
+                  stroke={9}
+                  color="#9fb1ff"
+                  valueClassName="text-xl md:text-2xl font-extrabold text-white"
+                  labelClassName="mt-1 text-xs md:text-sm text-slate-300"
+                />
               </div>
             )}
           </Card>
 
           {/* System Status */}
           <Card className="col-span-12 md:col-span-6 xl:col-span-3">
-            <SectionTitle>System Status</SectionTitle>
-            {sys.loading ? (
-              <div className="p-6 text-slate-300">불러오는 중…</div>
-            ) : sys.err ? (
-              <div className="p-6 text-rose-300">상태 로드 실패: {sys.err}</div>
-            ) : (
-              <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-base">
-                <Row label="Environment" value={sys.data?.environment} />
-                <Row label="Event Log"   value={sys.data?.eventlog} />
-                <Row label="KPI"         value={sys.data?.kpi} />
+            <div className="flex h-full flex-col">
+              <SectionTitle className="mb-1">System Status</SectionTitle>
 
-                <Row label="AGV1 Camera" value={sys.data?.cameraAgv1} />
-                <Row label="AGV2 Camera" value={sys.data?.cameraAgv2} />
-                <Row label="Conveyor Cam" value={sys.data?.cameraConveyor} />
-              </div>
-            )}
+              {sys.loading ? (
+                <div className="flex-1 flex items-center">
+                  <div className="text-slate-300 text-xs md:text-sm">
+                    불러오는 중…
+                  </div>
+                </div>
+              ) : sys.err ? (
+                <div className="flex-1 flex items-center">
+                  <div className="text-rose-300 text-xs md:text-sm">
+                    상태 로드 실패: {sys.err}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex-1 flex items-center">
+                  {/* 🔹 실제 내용은 여기 */}
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs md:text-sm w-full">
+                    <Row label="Environment" value={sys.data?.environment} />
+                    <Row label="Event Log" value={sys.data?.eventlog} />
+                    <Row label="KPI" value={sys.data?.kpi} />
+
+                    <Row label="AGV1 Camera" value={sys.data?.cameraAgv1} />
+                    <Row label="AGV2 Camera" value={sys.data?.cameraAgv2} />
+                    <Row label="Conveyor Cam" value={sys.data?.cameraConveyor} />
+                  </div>
+                </div>
+              )}
+            </div>
           </Card>
         </div>
 
         {/* ---------- 3행: Event Log ---------- */}
-        <Card className="mt-5">
+        <Card className="mt-2.5">
           <SectionTitle>Event Log</SectionTitle>
           {logs.loading ? (
-            <div className="p-4 text-slate-300">불러오는 중…</div>
+            <div className="p-3 text-slate-300 text-xs md:text-sm">
+              불러오는 중…
+            </div>
           ) : logs.err ? (
-            <div className="p-4 text-rose-300">
+            <div className="p-3 text-rose-300 text-xs md:text-sm">
               EventLog 로드 실패: {logs.err}
             </div>
           ) : (
             <>
               <div className="overflow-hidden rounded-xl border border-slate-800">
-                <table className="min-w-full divide-y divide-slate-800 text-base">
+                <table className="min-w-full divide-y divide-slate-800 text-xs md:text-sm">
                   <thead className="bg-slate-800/60 text-slate-300">
                     <tr>
-                      <th className="px-5 py-4 text-left font-semibold">제품명</th>
-                      <th className="px-5 py-4 text-left font-semibold">위치</th>
-                      <th className="px-5 py-4 text-left font-semibold">시간</th>
-                      <th className="px-5 py-4 text-left font-semibold">이벤트</th>
-                      <th className="px-5 py-4 text-left font-semibold">모듈</th>
-                      <th className="px-5 py-4 text-left font-semibold">상태</th>
+                      <th className="px-3 md:px-4 py-1.5 text-left font-semibold">
+                        제품명
+                      </th>
+                      <th className="px-3 md:px-4 py-1.5 text-left font-semibold">
+                        위치
+                      </th>
+                      <th className="px-3 md:px-4 py-1.5 text-left font-semibold">
+                        시간
+                      </th>
+                      <th className="px-3 md:px-4 py-1.5 text-left font-semibold">
+                        이벤트
+                      </th>
+                      <th className="px-3 md:px-4 py-1.5 text-left font-semibold">
+                        모듈
+                      </th>
+                      <th className="px-3 md:px-4 py-1.5 text-left font-semibold">
+                        상태
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/80">
@@ -416,23 +457,23 @@ export default function RoboFlowDashboard() {
                         key={i}
                         className="bg-slate-900/40 hover:bg-slate-800/40"
                       >
-                        <td className="px-5 py-4 text-slate-200">
+                        <td className="px-3 md:px-4 py-1.5 text-slate-200">
                           {row.product_name || "-"}
                         </td>
-                        <td className="px-5 py-4 text-slate-300">
+                        <td className="px-3 md:px-4 py-1.5 text-slate-300">
                           {row.event_location}
                         </td>
-                        <td className="px-5 py-4 text-slate-300">
+                        <td className="px-3 md:px-4 py-1.5 text-slate-300">
                           {formatDateTime(row.created_at)}
                         </td>
-                        <td className="px-5 py-4 text-slate-300">
+                        <td className="px-3 md:px-4 py-1.5 text-slate-300">
                           {row.event_content}
                         </td>
-                        <td className="px-5 py-4 text-slate-300">
+                        <td className="px-3 md:px-4 py-1.5 text-slate-300">
                           {row.module_name}
                         </td>
-                        <td className="px-5 py-4">
-                          <span className="rounded-md bg-rose-700/30 px-2.5 py-1 text-xs md:text-sm text-rose-200 ring-1 ring-rose-800/40">
+                        <td className="px-3 md:px-4 py-1.5">
+                          <span className="rounded-md bg-rose-700/30 px-2.5 py-0.5 text-[0.7rem] md:text-xs text-rose-200 ring-1 ring-rose-800/40">
                             오류
                           </span>
                         </td>
@@ -443,7 +484,7 @@ export default function RoboFlowDashboard() {
                       <tr>
                         <td
                           colSpan={6}
-                          className="px-5 py-8 text-center text-slate-400"
+                          className="px-3 md:px-4 py-3 text-center text-slate-400 text-xs md:text-sm"
                         >
                           표시할 로그가 없습니다.
                         </td>
@@ -453,19 +494,19 @@ export default function RoboFlowDashboard() {
                 </table>
               </div>
 
-              <div className="mt-4 flex items-center justify-end gap-3">
+              <div className="mt-2 flex items-center justify-end gap-2.5">
                 <button
-                  className="rounded-md border border-slate-700 px-4 py-2 text-sm md:text-base text-slate-200 disabled:opacity-40"
+                  className="rounded-md border border-slate-700 px-3 py-1 text-xs md:text-sm text-slate-200 disabled:opacity-40"
                   onClick={() => loadLogs(Math.max(0, logs.page - 1), logs.size)}
                   disabled={logs.page <= 0}
                 >
                   이전
                 </button>
-                <span className="text-sm md:text-base text-slate-300">
+                <span className="text-xs md:text-sm text-slate-300">
                   {logs.page + 1} / {Math.max(1, logs.totalPages)}
                 </span>
                 <button
-                  className="rounded-md border border-slate-700 px-4 py-2 text-sm md:text-base text-slate-200 disabled:opacity-40"
+                  className="rounded-md border border-slate-700 px-3 py-1 text-xs md:text-sm text-slate-200 disabled:opacity-40"
                   onClick={() =>
                     loadLogs(
                       Math.min((logs.totalPages || 1) - 1, logs.page + 1),
@@ -489,7 +530,7 @@ export default function RoboFlowDashboard() {
 function Card({ className = "", children }) {
   return (
     <div
-      className={`rounded-2xl border border-slate-800 bg-slate-850/40 p-6 ${className}`}
+      className={`rounded-2xl border border-slate-800 bg-slate-850/40 p-2.5 md:p-3 ${className}`}
     >
       {children}
     </div>
@@ -503,7 +544,7 @@ function Badge({ ok, warn, children }) {
     ? "bg-amber-600/80"
     : "bg-slate-600/70";
   return (
-    <span className={`rounded-md px-2.5 py-1 text-xs font-semibold ${cls}`}>
+    <span className={`rounded-md px-2 py-0.5 text-[0.7rem] md:text-xs font-semibold ${cls}`}>
       {children}
     </span>
   );
@@ -512,7 +553,7 @@ function Badge({ ok, warn, children }) {
 function Row({ label, value }) {
   return (
     <div className="flex items-center justify-between">
-      <span className="text-slate-300">{label}</span>
+      <span className="text-slate-300 text-xs md:text-sm">{label}</span>
       <StatusDot status={value} />
     </div>
   );
