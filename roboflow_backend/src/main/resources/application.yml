@@ -54,8 +54,8 @@ jwt:
   secret: your-very-secret-key-1234567890123456
 
 cameras:
-  agv1: http://192.168.30.70:8084/offer
-  agv2: http://192.168.30.40:8085/offer
+  agv1: http://59.20.195.127:18084/offer
+  agv2: http://59.20.195.127:18085/offer
   conveyor: http://192.168.30.90:8086/offer
 
 mqtt:
