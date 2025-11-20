@@ -193,7 +193,6 @@ const filteredLogs = logs.content.filter(
   (row) => row.event_content === "불량 인덕터 감지"
 );
 
-
   return (
     <div className="min-h-screen w-full bg-slate-900 px-3 md:px-4 py-2 text-slate-100">
       <div className="mx-auto w-full max-w-6xl">
@@ -231,7 +230,7 @@ const filteredLogs = logs.content.filter(
               <SectionTitle size="lg" className="mb-0">
                 Conveyor
               </SectionTitle>
-              <Badge ok>정상</Badge>
+              <Badge warn>에러</Badge>
             </div>
             <ConveyorCamera height={CAM_HEIGHT} />
           </Card>
@@ -328,7 +327,7 @@ const filteredLogs = logs.content.filter(
                     <Row label="KPI" value={sys.data?.kpi} />
                     <Row label="AGV1 Camera" value={sys.data?.cameraAgv1} />
                     <Row label="AGV2 Camera" value={sys.data?.cameraAgv2} />
-                    <Row label="Conveyor Cam" value={sys.data?.cameraConveyor} />
+                    <Row label="Conveyor Cam" value={false} />
                   </div>
                 </div>
               )}
@@ -374,40 +373,37 @@ const filteredLogs = logs.content.filter(
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/80">
-                    {logs.content.map((row, i) => (
+                    {filteredLogs.map((row, i) => (
                       <tr
                         key={i}
                         className="bg-slate-900/40 hover:bg-slate-800/40"
                       >
-                        <td className="px-3 md:px-4 py-1.5 text-slate-200">
+                        <td className="px-5 py-4 text-slate-200">
                           {row.product_name || "-"}
                         </td>
-                        <td className="px-3 md:px-4 py-1.5 text-slate-300">
+                        <td className="px-5 py-4 text-slate-300">
                           {row.event_location}
                         </td>
-                        <td className="px-3 md:px-4 py-1.5 text-slate-300">
+                        <td className="px-5 py-4 text-slate-300">
                           {formatDateTime(row.created_at)}
                         </td>
-                        <td className="px-3 md:px-4 py-1.5 text-slate-300">
+                        <td className="px-5 py-4 text-slate-300">
                           {row.event_content}
                         </td>
-                        <td className="px-3 md:px-4 py-1.5 text-slate-300">
+                        <td className="px-5 py-4 text-slate-300">
                           {row.module_name}
                         </td>
-                        <td className="px-3 md:px-4 py-1.5">
-                          <span className="rounded-md bg-rose-700/30 px-2.5 py-0.5 text-[0.7rem] md:text-xs text-rose-200 ring-1 ring-rose-800/40">
+                        <td className="px-5 py-4">
+                          <span className="rounded-md bg-rose-700/30 px-2.5 py-1 text-xs md:text-sm text-rose-200 ring-1 ring-rose-800/40">
                             오류
                           </span>
                         </td>
                       </tr>
                     ))}
 
-                    {logs.content.length === 0 && (
+                    {filteredLogs.length === 0 && (
                       <tr>
-                        <td
-                          colSpan={6}
-                          className="px-3 md:px-4 py-3 text-center text-slate-400 text-xs md:text-sm"
-                        >
+                        <td colSpan={6} className="px-5 py-8 text-center text-slate-400">
                           표시할 로그가 없습니다.
                         </td>
                       </tr>
